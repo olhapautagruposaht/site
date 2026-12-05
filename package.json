@@ -23,9 +23,13 @@
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.9",
     "@astrojs/sitemap": "^3.7.6",
+    "@mozilla/readability": "^0.6.0",
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.13",
-    "tailwindcss": "^4.3.5"
+    "image-size": "^2.3.0",
+    "linkedom": "^0.18.15",
+    "tailwindcss": "^4.3.5",
+    "valibot": "^1.6.0"
   }
 }

@@ -41,6 +41,7 @@ export interface Pauta {
   tldr: string[];
   dataPublicacao: string;
   dataISO: string;
+  atualizadoISO?: string;
   tempoLeitura: string;
   autor: {
     nome: string;

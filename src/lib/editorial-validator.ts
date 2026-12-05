@@ -153,12 +153,12 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
   const hasAlt = (p.imagem_alt || '').trim().length >= 15;
   checks.push({
     id: 'cover',
-    label: 'Capa 16:9 + texto Alt (Discover)',
+    label: 'Arquivo e texto alternativo da capa',
     status: hasImage && hasAlt ? 'pass' : hasImage ? 'warn' : 'fail',
     detail: !hasImage
       ? 'Envie uma imagem 16:9 (>= 1200px).'
       : hasAlt
-        ? 'Imagem e Alt preenchidos.'
+        ? 'Campos preenchidos. O agendamento automático verifica as dimensões do arquivo.'
         : 'Preencha um texto Alt descritivo (>= 15 caracteres).',
   });
   if (!hasImage) blockers.push('Imagem de capa 16:9 é obrigatória.');
@@ -167,8 +167,8 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
   const h2Count = (p.conteudo || []).filter((s) => (s.heading || '').trim().length > 0).length;
   checks.push({
     id: 'depth',
-    label: 'Profundidade (800+ palavras · 4+ H2)',
-    status: words >= 750 && h2Count >= 4 ? 'pass' : words >= 400 && h2Count >= 2 ? 'warn' : 'fail',
+    label: 'Estrutura mínima do CMS',
+    status: words >= 250 && h2Count >= 1 ? 'pass' : 'fail',
     detail: `${words} palavras · ${h2Count} seções H2.`,
   });
   if (words < 250 || h2Count < 1) {
@@ -182,15 +182,6 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
     label: 'O que você precisa saber (3 pontos)',
     status: tldrCount >= 3 ? 'pass' : tldrCount >= 1 ? 'warn' : 'fail',
     detail: `${tldrCount} de 3 pontos preenchidos.`,
-  });
-
-  // 8. FAQs (FAQPage JSON-LD para Search & GEO)
-  const faqCount = (p.faqs || []).filter((f) => f.pergunta?.trim() && f.resposta?.trim()).length;
-  checks.push({
-    id: 'faqs',
-    label: 'Perguntas Frequentes (FAQPage JSON-LD)',
-    status: faqCount >= 3 ? 'pass' : faqCount >= 1 ? 'warn' : 'warn',
-    detail: `${faqCount} perguntas cadastradas (recomendado: 3–4).`,
   });
 
   const passed = checks.filter((c) => c.status === 'pass').length;

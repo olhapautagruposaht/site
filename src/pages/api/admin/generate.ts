@@ -1,11 +1,15 @@
 import type { APIRoute } from 'astro';
 import {
   NOINDEX_HEADERS,
+  getAdminApiKey,
+  getAdminSecret,
   getServiceSupabase,
   isAdminAuthenticated,
 } from '../../../lib/admin-auth';
 import { generatePautaDraft, type AiSettings } from '../../../lib/ai-generator';
 import type { TrilhaSlug } from '../../../data/pautas';
+import { TRILHA_LABELS } from '../../../lib/editorial-validator';
+import { signEditorialApproval } from '../../../lib/editorial-approval';
 
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const auth = await isAdminAuthenticated(request, cookies, locals);
@@ -43,35 +47,35 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
     const body = await request.json();
     const topic = String(body?.topic || '').trim();
-    if (topic.length < 5) {
+    if (topic.length < 5 || topic.length > 1000) {
       return new Response(JSON.stringify({ ok: false, error: 'Informe um tema ou pauta para gerar.' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
       });
     }
 
-    const trilha = (body?.trilha || 'ia') as TrilhaSlug;
+    const trilha = Object.hasOwn(TRILHA_LABELS, body?.trilha) ? body.trilha as TrilhaSlug : 'ia';
     const foco = body?.foco === 'search' ? 'search' : 'discover';
     const useWebSearch = body?.use_web_search !== false;
     const sourceUrls: string[] = Array.isArray(body?.source_urls)
-      ? body.source_urls.filter((u: unknown) => typeof u === 'string' && u.trim())
+      ? body.source_urls.filter((u: unknown) => typeof u === 'string' && u.length <= 2048 && u.trim()).slice(0, 5)
       : [];
 
-    const { data: publishedRows } = await client
+    const { data: publishedRows, error: archiveError } = await client
       .from('pautas')
-      .select('titulo, slug, trilha')
+      .select('titulo, slug, trilha, published_at')
       .eq('status', 'published')
-      .lte('published_at', new Date().toISOString())
       .order('published_at', { ascending: false })
-      .limit(10);
+      .limit(100);
 
     const existingPautas = (publishedRows || []).map((r) => ({
       titulo: r.titulo,
       slug: r.slug,
       trilha: r.trilha,
+      public: Boolean(r.published_at && Date.parse(r.published_at) <= Date.now()),
     }));
 
-    const { draft, webSearchUsed } = await generatePautaDraft(settings as AiSettings, {
+    const { draft, webSearchUsed, review } = await generatePautaDraft(settings as AiSettings, {
       topic,
       trilha,
       foco,
@@ -79,8 +83,11 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       useWebSearch,
       existingPautas,
     });
+    if (archiveError) review.blockers.push('O acervo não pôde ser consultado para verificar pautas repetidas.');
+    const secret = getAdminSecret(locals) || getAdminApiKey(locals);
+    const approval = secret && !review.blockers.length ? await signEditorialApproval(draft, secret) : null;
 
-    return new Response(JSON.stringify({ ok: true, draft, webSearchUsed }), {
+    return new Response(JSON.stringify({ ok: true, draft, webSearchUsed, review, approval }), {
       status: 200,
       headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
     });

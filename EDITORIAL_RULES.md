@@ -31,3 +31,12 @@ Documento oficial de arquitetura editorial e diretrizes de escrita do **OlhaPaut
    - Bloco **"O que você precisa saber"** no topo com 3 pontos objetivos.
    - Bloco de **Perguntas frequentes (FAQ)** quando fizer sentido para o tema, alimentando o JSON-LD `FAQPage`.
    - Nunca empilhar dois anúncios sem conteúdo entre eles (respeitar altura mínima reservada para `CLS = 0`).
+
+## 4. Produção e revisão no editor
+
+- Em `/admin/editor`, **Criar pauta em 1 clique** salva um rascunho com texto revisado e capa. Sem tema, o editor procura uma sugestão com referências. Gemini pode usar Google Search para buscar fontes. Os demais provedores precisam de Tavily ou de referências fornecidas.
+- **Agendar se passar na revisão** usa o calendário do OlhaPauta. A aprovação depende da leitura das fontes, da revisão da promessa do título, da verificação de termos e números, da checagem de títulos próximos e das dimensões da capa acessível. Pendências seguem como rascunho para edição.
+- As sugestões de revisão servem para orientar o editor. Pesquisas, aspas, disponibilidade e testes próprios devem ter respaldo verificável. Uma indicação de trecho conferido quer dizer que o trecho existe no material lido, e ainda exige julgamento sobre o que ele demonstra.
+- A abertura apresenta o fato ou a consequência cedo. Use intertítulos descritivos e links junto às afirmações. Ajuste o comprimento ao assunto e deixe FAQs para dúvidas que acrescentam informação.
+- As janelas e os limites diários são escolhas editoriais. Use os relatórios do Search Console, do Bing Webmaster Tools e do AdSense para avaliar distribuição, citações e receita.
+- Referências de publicação: [Google Discover](https://developers.google.com/search/docs/appearance/google-discover), [Google Search e IA generativa](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide), [Bing Webmaster Guidelines](https://www.bing.com/webmasters/help/bing-webmaster-guidelines-30fba23a) e [políticas do AdSense](https://support.google.com/adsense/answer/10502938).

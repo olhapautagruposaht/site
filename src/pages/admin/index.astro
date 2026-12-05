@@ -56,7 +56,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
       href="/admin/editor"
       class="inline-flex items-center justify-center rounded-full bg-[#1D1D1F] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
     >
-      + Nova Pauta
+      Criar pauta
     </a>
   </div>
 
@@ -88,7 +88,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
 
     <div class="rounded-3xl border border-black/10 bg-white p-5">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-black/45">Horários Nobres Discover</span>
+        <span class="text-[11px] font-bold uppercase tracking-wider text-black/45">Calendário editorial</span>
         <span class="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
           {rhythm.scheduledTotal} na fila
         </span>
@@ -103,7 +103,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
 
     <div class="rounded-3xl border border-black/10 bg-white p-5">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-black/45">Termômetro Search Console</span>
+        <span class="text-[11px] font-bold uppercase tracking-wider text-black/45">Indexação e ritmo editorial</span>
         <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-black/70 cursor-pointer">
           <input id="caution-mode-toggle" type="checkbox" class="h-3.5 w-3.5 rounded accent-[#D92B2B]" />
           Modo Cautela (2/dia)
@@ -122,6 +122,11 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
       >
         Abrir Indexação no Search Console ↗
       </a>
+      <div class="mt-2 flex flex-wrap gap-x-3 gap-y-2 text-xs">
+        <a href="https://search.google.com/search-console/performance/discover?resource_id=sc-domain:olhapauta.com.br" target="_blank" rel="noopener noreferrer" class="underline">Desempenho no Discover</a>
+        <a href="https://www.bing.com/webmasters/" target="_blank" rel="noopener noreferrer" class="underline">Bing Webmaster Tools</a>
+        <a href="https://adsense.google.com/" target="_blank" rel="noopener noreferrer" class="underline">AdSense</a>
+      </div>
     </div>
   </section>
 
@@ -144,7 +149,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
       <div class="p-12 text-center">
         <p class="text-base font-semibold text-[#1D1D1F]">Nenhuma pauta cadastrada no Supabase ainda.</p>
         <p class="mt-1.5 text-sm text-black/60">
-          Clique em <strong>+ Nova Pauta</strong> para criar manualmente ou gerar com a sua IA em 1 clique.
+          Clique em <strong>Criar pauta</strong> para criar manualmente ou gerar com a sua IA em 1 clique.
         </p>
         <a
           href="/admin/editor"

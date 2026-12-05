@@ -6,14 +6,22 @@ Disallow: /api/
 # AI Search & GEO Crawlers (allowed for citation & visibility)
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: Claude-Web
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 Sitemap: https://olhapauta.com.br/sitemap.xml

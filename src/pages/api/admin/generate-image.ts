@@ -6,6 +6,8 @@ import {
 } from '../../../lib/admin-auth';
 import { generateCoverImage, type AiSettings } from '../../../lib/ai-generator';
 import { slugify } from '../../../lib/editorial-validator';
+import { inspectCover } from '../../../lib/cover-quality';
+import { detectImageMimeFromMagicBytes } from '../../../lib/security';
 
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const auth = await isAdminAuthenticated(request, cookies, locals);
@@ -66,16 +68,23 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       titulo: titulo || customPrompt,
       trilha,
       customPrompt: customPrompt || undefined,
+      preferDiscoverSize: body?.discover_cover === true,
     });
+    const mime = detectImageMimeFromMagicBytes(generated.bytes);
+    if (!mime || generated.bytes.byteLength > 10 * 1024 * 1024) {
+      throw new Error('O provedor não retornou uma imagem válida de até 10 MB.');
+    }
+    const dimensions = inspectCover(generated.bytes);
 
     const now = new Date();
     const baseName = slugify(titulo || customPrompt).slice(0, 48) || 'capa-ia';
-    const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Date.now()}-${baseName}.${generated.ext}`;
+    const ext = mime.split('/')[1].replace('jpeg', 'jpg');
+    const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}-${baseName}.${ext}`;
 
     const { error: uploadErr } = await client.storage
       .from('pautas-images')
       .upload(path, generated.bytes, {
-        contentType: generated.contentType,
+        contentType: mime,
         cacheControl: '31536000',
         upsert: false,
       });
@@ -95,6 +104,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         url: publicData.publicUrl,
         path,
         providerUsed: generated.providerUsed,
+        ...dimensions,
       }),
       { status: 200, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
     );

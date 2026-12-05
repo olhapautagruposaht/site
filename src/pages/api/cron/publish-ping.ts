@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
 
-const INDEXNOW_KEY = '9f4c2a8e1b7d4065a3c9e2f8d1b4a6c0';
+import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
 
 /**
  * Endpoint chamado pelo cron (GitHub Actions nos horários nobres 08h05, 12h35, 18h35 BRT)
@@ -52,26 +52,11 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   }
 
   const urlList = [
-    ...rows.map((r) => `https://olhapauta.com.br/pauta/${r.slug}`),
+    ...rows.map((r) => pautaUrl(r.slug)),
     'https://olhapauta.com.br/',
   ];
 
-  let indexNowOk = false;
-  try {
-    const res = await fetch('https://api.indexnow.org/indexnow', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({
-        host: 'olhapauta.com.br',
-        key: INDEXNOW_KEY,
-        keyLocation: `https://olhapauta.com.br/${INDEXNOW_KEY}.txt`,
-        urlList,
-      }),
-    });
-    indexNowOk = res.ok;
-  } catch {
-    indexNowOk = false;
-  }
+  const indexNowOk = await notifyIndexNow(urlList);
 
   return new Response(
     JSON.stringify({
@@ -80,6 +65,6 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       indexNowOk,
       urls: urlList,
     }),
-    { status: 200, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
+    { status: indexNowOk ? 200 : 502, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
   );
 };

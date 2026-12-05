@@ -18,6 +18,7 @@ interface PautaRow {
   tldr: string[];
   published_at: string | null;
   created_at: string;
+  updated_at?: string;
   tempo_leitura: string;
   autor_nome: string;
   autor_cargo: string;
@@ -54,6 +55,7 @@ function mapRowToPauta(row: PautaRow): Pauta {
     tldr: Array.isArray(row.tldr) ? row.tldr : [],
     dataPublicacao: formattedShort,
     dataISO: iso,
+    atualizadoISO: row.updated_at && Date.parse(row.updated_at) > Date.parse(iso) ? row.updated_at : undefined,
     tempoLeitura: row.tempo_leitura,
     autor: {
       nome: row.autor_nome || 'Jonathas Costa',

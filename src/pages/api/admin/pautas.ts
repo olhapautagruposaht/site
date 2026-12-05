@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import {
   NOINDEX_HEADERS,
+  getAdminApiKey,
+  getAdminSecret,
   getServiceSupabase,
   isAdminAuthenticated,
 } from '../../../lib/admin-auth';
@@ -15,26 +17,11 @@ import {
   formatBrtDateTime,
   getEditorialRhythmMetrics,
 } from '../../../lib/editorial-schedule';
+import { verifyEditorialApproval } from '../../../lib/editorial-approval';
+import { findSimilarTitle } from '../../../lib/editorial-review';
+import { verifyPublicCover } from '../../../lib/cover-quality';
 
-const INDEXNOW_KEY = '9f4c2a8e1b7d4065a3c9e2f8d1b4a6c0';
-
-async function notifyIndexNow(slug: string): Promise<boolean> {
-  try {
-    const res = await fetch('https://api.indexnow.org/indexnow', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({
-        host: 'olhapauta.com.br',
-        key: INDEXNOW_KEY,
-        keyLocation: `https://olhapauta.com.br/${INDEXNOW_KEY}.txt`,
-        urlList: [`https://olhapauta.com.br/pauta/${slug}`, 'https://olhapauta.com.br/'],
-      }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
+import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
 
 export const GET: APIRoute = async ({ request, cookies, locals, url }) => {
   const auth = await isAdminAuthenticated(request, cookies, locals);
@@ -110,41 +97,44 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       scheduled_at?: string | null;
       auto_schedule?: boolean;
       daily_limit?: number;
+      editorial_approval?: string;
+      production_id?: string;
     };
     const status = payload.status || 'draft';
     const quality = evaluatePautaQuality(payload);
 
+    const productionId = !payload.id && typeof payload.production_id === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.production_id)
+      ? payload.production_id.toLowerCase() : undefined;
+    const autoSchedule = status === 'published' && payload.auto_schedule;
+    const jsonError = (error: string, status: number, blockers?: string[]) =>
+      new Response(JSON.stringify({ ok: false, error, blockers, quality }), {
+        status, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
+      });
+    const lookupProduction = async () => productionId
+      ? client.from('pautas').select('*').eq('id', productionId).maybeSingle()
+      : { data: null, error: null };
+    const existingProduction = await lookupProduction();
+    if (existingProduction.error) return jsonError('Não foi possível consultar a produção anterior.', 503);
+
     let scheduledDate: Date | null = null;
     let scheduledLabel: string | null = null;
-    if (status === 'published' && payload.auto_schedule) {
-      // Janela relevante: desde o início de ontem até +31 dias, ordenado crescente para nunca perder slots próximos
-      const windowStartIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data: existingSched, error: schedErr } = await client
-        .from('pautas')
-        .select('published_at')
-        .eq('status', 'published')
-        .gte('published_at', windowStartIso)
-        .order('published_at', { ascending: true })
-        .limit(200);
-      if (schedErr) {
-        return new Response(
-          JSON.stringify({ ok: false, error: `Falha ao consultar calendário editorial: ${schedErr.message}` }),
-          { status: 500, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
-        );
+    if (!existingProduction.data && autoSchedule) {
+      const blockers = [...quality.blockers];
+      if ((payload.imagem_alt ?? '').trim().length < 15) {
+        blockers.push('A capa precisa de uma descrição alternativa para o agendamento automático.');
       }
-      const nextSlot = findNextPrimeSlot(
-        (existingSched || []).map((r) => r.published_at),
-        payload.daily_limit === 2 ? 2 : 3
-      );
-      if (!nextSlot) {
-        return new Response(
-          JSON.stringify({ ok: false, error: 'Calendário cheio pelos próximos 30 dias. Salve como rascunho ou ajuste a fila.' }),
-          { status: 409, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
-        );
+      const secret = getAdminSecret(locals) || getAdminApiKey(locals);
+      if (!secret || !await verifyEditorialApproval(payload, payload.editorial_approval, secret)) {
+        blockers.push('O texto precisa da revisão automática válida para agendar em lote.');
       }
-      scheduledDate = new Date(nextSlot.iso);
-      scheduledLabel = nextSlot.shortLabel;
-    } else if (status === 'published' && payload.scheduled_at) {
+      if (!blockers.length && !await verifyPublicCover(
+        payload.imagem_url, client.storage.from('pautas-images').getPublicUrl('').data.publicUrl
+      )) {
+        blockers.push('A capa precisa estar acessível e ter pelo menos 1200 px de largura em formato próximo de 16:9.');
+      }
+      if (blockers.length) return jsonError(blockers[0], 422, blockers);
+    } else if (!existingProduction.data && status === 'published' && payload.scheduled_at) {
       const parsed = new Date(payload.scheduled_at);
       if (Number.isNaN(parsed.getTime())) {
         return new Response(
@@ -160,7 +150,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
     // Only human cookie session can override Quality Gate; external API keys must pass cleanly
     const canForce = auth.via === 'cookie' && Boolean(payload.force);
-    if (status === 'published' && quality.blockers.length > 0 && !canForce) {
+    if (!existingProduction.data && status === 'published' && quality.blockers.length > 0 && !canForce) {
       return new Response(
         JSON.stringify({
           ok: false,
@@ -176,6 +166,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     const slug = (payload.slug ? slugify(payload.slug) : slugify(payload.titulo || '')) || `pauta-${Date.now()}`;
 
     const record: Record<string, unknown> = {
+      ...(productionId ? { id: productionId } : {}),
       slug,
       trilha,
       trilha_label: payload.trilha_label || TRILHA_LABELS[trilha] || 'IA',
@@ -202,17 +193,21 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         : [],
     };
 
-    let result;
+    let result = existingProduction.data ? existingProduction : undefined;
+    let replayed = Boolean(result);
+    let previousUrl: string | undefined;
     if (payload.id) {
-      if (status === 'published') {
+      const { data: existingRow, error: previousError } = await client
+        .from('pautas').select('slug, status, published_at').eq('id', payload.id).maybeSingle();
+      if (previousError) throw new Error('Não foi possível carregar a versão anterior da pauta.');
+      if (existingRow?.status === 'published' && existingRow.published_at &&
+          new Date(existingRow.published_at).getTime() <= Date.now()) {
+        previousUrl = pautaUrl(existingRow.slug);
+      }
+      if (status === 'published' && !autoSchedule) {
         if (scheduledDate) {
           record.published_at = scheduledDate.toISOString();
         } else {
-          const { data: existingRow } = await client
-            .from('pautas')
-            .select('published_at')
-            .eq('id', payload.id)
-            .maybeSingle();
           const existingTs = existingRow?.published_at ? new Date(existingRow.published_at).getTime() : 0;
           // Se ainda não tinha data ou estava agendada para o futuro e o editor clicou "Publicar agora", publica já
           if (!existingRow?.published_at || existingTs > Date.now()) {
@@ -220,25 +215,108 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
           }
         }
       }
-      result = await client.from('pautas').update(record).eq('id', payload.id).select('*').single();
-    } else {
-      if (status === 'published') {
-        record.published_at = scheduledDate ? scheduledDate.toISOString() : new Date().toISOString();
+    } else if (!result && status === 'published' && !autoSchedule) {
+      record.published_at = scheduledDate ? scheduledDate.toISOString() : new Date().toISOString();
+    }
+
+    if (!result && autoSchedule) {
+      const dailyLimit = payload.daily_limit === 2 ? 2 : 3;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const archiveQuery = client.from('pautas').select('titulo, id')
+          .eq('status', 'published').order('published_at', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true }).limit(100);
+        const calendarQuery = client.from('pautas').select('published_at').eq('status', 'published')
+          .gte('published_at', new Date(Date.now() - 86_400_000).toISOString());
+        if (payload.id) {
+          archiveQuery.neq('id', payload.id);
+          calendarQuery.neq('id', payload.id);
+        }
+        const [archive, calendar] = await Promise.all([archiveQuery, calendarQuery]);
+        if (archive.error || calendar.error) return jsonError('Não foi possível consultar o calendário editorial.', 503);
+        const duplicate = findSimilarTitle(payload.titulo, archive.data ?? []);
+        if (duplicate) {
+          const message = 'Já existe uma pauta publicada ou agendada com título muito parecido.';
+          return jsonError(message, 422, [message]);
+        }
+        // Leave room for the network round trip before the database enforces its 10-minute minimum.
+        const slot = findNextPrimeSlot(
+          (calendar.data ?? []).map((row) => row.published_at), dailyLimit, new Date(Date.now() + 15_000)
+        );
+        if (!slot) return jsonError('Calendário cheio pelos próximos 30 dias.', 409);
+        const reservation = await client.rpc('reserve_editorial_slot', {
+          p_record: record,
+          p_edit_id: payload.id || null,
+          p_slot: slot.iso,
+          p_daily_limit: dailyLimit,
+          p_archive: archive.data ?? [],
+        }).single();
+        if (reservation.error?.code === 'OP409') {
+          continue;
+        }
+        if (reservation.error?.code === '23505') {
+          const previous = await lookupProduction();
+          if (previous.data) {
+            result = previous;
+            replayed = true;
+            break;
+          }
+          return jsonError('O endereço desta pauta já está em uso.', 409);
+        }
+        if (reservation.error) return jsonError('Não foi possível reservar o horário no calendário.', 503);
+        result = reservation as typeof existingProduction;
+        replayed = result.data?.published_at !== slot.iso &&
+          Date.parse(result.data?.published_at ?? '') !== Date.parse(slot.iso);
+        break;
       }
-      result = await client.from('pautas').insert(record).select('*').single();
+      if (!result) return jsonError('O calendário mudou durante a reserva. Tente novamente.', 409);
     }
 
-    if (result.error) {
-      return new Response(JSON.stringify({ ok: false, error: result.error.message }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
-      });
+    if (!result) {
+      if (payload.id) {
+        result = await client.from('pautas').update(record).eq('id', payload.id).select('*').single();
+      } else {
+        result = await client.from('pautas').insert(record).select('*').single();
+        if (productionId && result.error?.code === '23505') {
+          const previous = await lookupProduction();
+          if (previous.data) {
+            result = previous;
+            replayed = true;
+          } else if (status === 'draft' && !previous.error) {
+            const suffix = `-${productionId}`;
+            const uniqueSlug = slug.slice(0, 96 - suffix.length).replace(/-+$/, '') + suffix;
+            result = await client.from('pautas').insert({ ...record, slug: uniqueSlug }).select('*').single();
+            if (result.error?.code === '23505') {
+              const retry = await lookupProduction();
+              if (retry.data) {
+                result = retry;
+                replayed = true;
+              }
+            }
+          }
+        }
+      }
     }
 
-    let indexNowSent = false;
-    if (status === 'published' && !scheduledDate && result.data?.slug) {
-      indexNowSent = await notifyIndexNow(result.data.slug);
+    if (result.error || !result.data) {
+      const message = result.error?.message ?? 'Não foi possível recuperar a pauta salva.';
+      return jsonError(message, result.error?.code === '23505' ? 409 : 400);
     }
+
+    const actualSchedule = result.data.status === 'published' && result.data.published_at
+      ? new Date(result.data.published_at) : null;
+    if (actualSchedule && actualSchedule.getTime() > Date.now()) {
+      scheduledDate = actualSchedule;
+      scheduledLabel = formatBrtDateTime(actualSchedule.toISOString());
+    } else {
+      scheduledDate = null;
+      scheduledLabel = null;
+    }
+
+    const changedUrls = previousUrl ? [previousUrl] : [];
+    if (!replayed && result.data.status === 'published' && !scheduledDate) {
+      changedUrls.push(pautaUrl(result.data.slug));
+    }
+    const indexNowSent = changedUrls.length > 0 && await notifyIndexNow([...changedUrls, 'https://olhapauta.com.br/']);
 
     const { data: schedRows } = await client
       .from('pautas')
@@ -295,7 +373,8 @@ export const DELETE: APIRoute = async ({ request, cookies, locals, url }) => {
     });
   }
 
-  const { error: dbErr } = await client.from('pautas').delete().eq('id', id);
+  const { data: removed, error: dbErr } = await client.from('pautas').delete().eq('id', id)
+    .select('slug, status, published_at').maybeSingle();
   if (dbErr) {
     return new Response(JSON.stringify({ ok: false, error: dbErr.message }), {
       status: 500,
@@ -303,7 +382,10 @@ export const DELETE: APIRoute = async ({ request, cookies, locals, url }) => {
     });
   }
 
-  return new Response(JSON.stringify({ ok: true }), {
+  const wasPublic = removed?.status === 'published' && removed.published_at &&
+    new Date(removed.published_at).getTime() <= Date.now();
+  const indexNowSent = Boolean(wasPublic && await notifyIndexNow([pautaUrl(removed.slug), 'https://olhapauta.com.br/']));
+  return new Response(JSON.stringify({ ok: true, indexNowSent }), {
     status: 200,
     headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
   });

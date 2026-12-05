@@ -31,7 +31,7 @@ export const GET: APIRoute = async () => {
 
   const pautaUrls = pautas.map((p) => ({
     loc: `${base}/pauta/${p.slug}`,
-    lastmod: new Date(p.dataISO).toISOString(),
+    lastmod: new Date(p.atualizadoISO ?? p.dataISO).toISOString(),
     priority: '0.9',
     changefreq: 'weekly',
     image: p.imagem?.url
@@ -51,7 +51,7 @@ export const GET: APIRoute = async () => {
           ? `\n    <image:image>\n      <image:loc>${escapeXml(u.image.loc)}</image:loc>\n      <image:title>${escapeXml(u.image.title)}</image:title>\n      <image:caption>${escapeXml(u.image.caption)}</image:caption>\n    </image:image>`
           : '';
       return `  <url>
-    <loc>${u.loc}</loc>${lastmodXml}
+    <loc>${escapeXml(u.loc)}</loc>${lastmodXml}
     <changefreq>${u.changefreq}</changefreq>
     <priority>${u.priority}</priority>${imageXml}
   </url>`;

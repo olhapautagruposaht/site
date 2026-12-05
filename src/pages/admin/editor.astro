@@ -78,7 +78,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       <button
         id="btn-schedule-prime"
         type="button"
-        title="Agenda automaticamente no próximo horário nobre do Google Discover (08h00, 12h30 ou 18h30 BRT) respeitando o limite diário"
+        title="Agenda automaticamente na próxima janela do calendário editorial, respeitando o limite diário"
         class="rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 cursor-pointer"
       >
         ⏰ Agendar · {rhythm.nextSlotNormal.shortLabel}
@@ -98,10 +98,10 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h2 class="text-base font-bold tracking-tight">
-          Autopiloto Editorial (1 clique)<span class="text-[#D92B2B]">.</span>
+          Produção editorial<span class="text-[#D92B2B]">.</span>
         </h2>
         <p class="mt-0.5 text-xs text-black/60">
-          Pesquise o que está em alta hoje na nossa linha editorial ou digite um tema para gerar <strong>pauta completa + capa 16:9</strong> de uma vez.
+          Gere e salve uma pauta com pesquisa, revisão e capa. Com o tema em branco, o editor busca uma oportunidade com fontes.
         </p>
       </div>
 
@@ -110,7 +110,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         type="button"
         class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#1D1D1F] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
       >
-        ✦ Buscar o que está em alta hoje
+        Buscar sugestões
       </button>
     </div>
 
@@ -131,7 +131,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
             type="button"
             class="rounded-full bg-blue-600 px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700 cursor-pointer"
           >
-            🗓️ Gerar e agendar lote nos horários nobres
+            Gerar lote e agendar aprovadas
           </button>
           <button
             id="btn-stop-batch"
@@ -151,17 +151,20 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         <input
           id="ai-topic"
           type="text"
-          placeholder="Ou digite um tema livre (ex: Novo recurso de IA do WhatsApp no Brasil)"
+          aria-label="Tema da pauta"
+          maxlength="800"
+          placeholder="Tema opcional, ex.: novo recurso da IA do WhatsApp"
           class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2.5 text-sm focus:border-black focus:bg-white focus:outline-none"
         />
       </div>
       <div class="sm:col-span-3">
         <select
           id="ai-foco"
+          aria-label="Formato editorial"
           class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2.5 text-sm focus:border-black focus:bg-white focus:outline-none"
         >
           <option value="discover">Foco: Google Discover</option>
-          <option value="search">Foco: Guia Search / AIO / GEO</option>
+          <option value="search">Foco: Busca e respostas de IA</option>
         </select>
       </div>
       <div class="sm:col-span-4">
@@ -170,14 +173,15 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
           type="button"
           class="w-full rounded-xl bg-[#D92B2B] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
         >
-          ⚡ Criar pauta completa (Texto + Capa)
+          Criar pauta em 1 clique
         </button>
       </div>
       <div class="sm:col-span-6">
         <input
           id="ai-sources"
           type="text"
-          placeholder="Links de referência opcionais (separados por vírgula)"
+          aria-label="Links de referência"
+          placeholder="Links de referência opcionais, separados por vírgula"
           class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3.5 py-2 text-xs focus:border-black focus:bg-white focus:outline-none"
         />
       </div>
@@ -191,12 +195,29 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
           Gerar capa 16:9 automaticamente
         </label>
         <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
-          <input id="ai-mid-image" type="checkbox" checked class="h-4 w-4 rounded accent-[#D92B2B]" />
-          Gerar 1 imagem no meio do texto
+          <input id="ai-mid-image" type="checkbox" class="h-4 w-4 rounded accent-[#D92B2B]" />
+          Gerar ilustração complementar
+        </label>
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
+          <input id="ai-auto-schedule" type="checkbox" class="h-4 w-4 rounded accent-[#D92B2B]" />
+          Agendar se passar na revisão
         </label>
       </div>
     </div>
-    <p id="ai-status" class="hidden rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium"></p>
+    <p id="ai-status" role="status" class="hidden rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium"></p>
+    <section id="editorial-recovery" hidden class="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+      <p class="font-semibold">Pautas pendentes de salvamento neste navegador</p>
+      <ul id="editorial-recovery-list" class="space-y-2"></ul>
+    </section>
+    <section id="editorial-report" hidden class="space-y-2 rounded-xl border border-black/10 bg-[#F5F5F7] p-4 text-sm">
+      <p id="editorial-summary" role="status" class="font-semibold"></p>
+      <ul id="editorial-findings" class="list-inside list-disc space-y-1 text-xs text-black/75"></ul>
+      <details id="editorial-evidence-wrap" hidden class="text-xs">
+        <summary class="cursor-pointer font-semibold">Afirmações ligadas a trechos das fontes</summary>
+        <ul id="editorial-evidence" class="mt-2 list-inside list-disc space-y-1"></ul>
+      </details>
+      <a id="editorial-saved-link" hidden class="text-xs font-semibold underline">Abrir pauta salva</a>
+    </section>
   </section>
 
   <!-- Global Save Feedback -->
@@ -430,7 +451,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       <!-- Live Google Quality Gate -->
       <div class="rounded-3xl border border-black/10 bg-white p-5">
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">Semáforo Google</h2>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">Checklist editorial</h2>
           <span id="q-score" class="rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-bold">0%</span>
         </div>
         <p id="q-stats" class="mt-1 text-xs text-black/55">0 palavras · 2 MIN de leitura</p>
@@ -457,7 +478,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       <!-- Mobile Discover Card Preview -->
       <div class="rounded-3xl border border-black/10 bg-white p-5">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">Prévia no Google Discover</h2>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">Prévia do cartão</h2>
           <span id="prev-img-dim" class="text-[10px] font-semibold text-black/45"></span>
         </div>
         <div class="mt-3 overflow-hidden rounded-2xl border border-black/10 bg-[#F5F5F7]">
@@ -547,6 +568,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     ];
 
     let currentEditId = editId || null;
+    let pendingProductionId = null;
     let draftVersion = 0;
     let slugTouched = Boolean(currentEditId);
     let hasUnsavedChanges = false;
@@ -557,7 +579,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       try {
         const snap = collectPayload();
         if (!snap.titulo && snap.conteudo.length === 0) return;
-        localStorage.setItem(getAutosaveKey(), JSON.stringify({ savedAt: Date.now(), data: snap }));
+        localStorage.setItem(getAutosaveKey(), JSON.stringify({ savedAt: Date.now(), data: snap, productionId: pendingProductionId }));
         hasUnsavedChanges = true;
       } catch {}
     };
@@ -842,10 +864,9 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         { ok: !hasDashes ? 'pass' : 'fail', label: 'Zero travessões (— / –)', detail: hasDashes ? 'Remova travessões!' : 'OK' },
         { ok: foundCliches.length === 0 ? 'pass' : 'warn', label: 'Sem clichês de IA', detail: foundCliches.length ? foundCliches.join(', ') : 'OK' },
         { ok: p.titulo.length >= 40 && p.titulo.length <= 105 ? 'pass' : p.titulo.length >= 15 ? 'warn' : 'fail', label: 'Título H1 (40–105 chars)', detail: `${p.titulo.length} chars` },
-        { ok: p.imagem_url && p.imagem_alt.length >= 15 ? 'pass' : p.imagem_url ? 'warn' : 'fail', label: 'Capa 16:9 + Alt', detail: p.imagem_url ? 'OK' : 'Faltando' },
-        { ok: words >= 750 && h2Count >= 4 ? 'pass' : words >= 400 ? 'warn' : 'fail', label: 'Profundidade (800+ pal. · 4+ H2)', detail: `${words} pal. · ${h2Count} H2` },
+        { ok: p.imagem_url && p.imagem_alt.length >= 15 ? 'pass' : p.imagem_url ? 'warn' : 'fail', label: 'Arquivo e texto alternativo da capa', detail: p.imagem_url ? 'Veja as dimensões na prévia' : 'Faltando' },
+        { ok: words >= 250 && h2Count >= 1 ? 'pass' : 'fail', label: 'Estrutura mínima do CMS', detail: `${words} pal. · ${h2Count} H2` },
         { ok: p.tldr.length >= 3 ? 'pass' : 'warn', label: 'O que você precisa saber (3)', detail: `${p.tldr.length}/3` },
-        { ok: p.faqs.length >= 3 ? 'pass' : 'warn', label: 'FAQs (FAQPage JSON-LD)', detail: `${p.faqs.length} FAQs` },
       ];
 
       if (otherPublished.length > 0) {
@@ -923,7 +944,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
           imageCredit: s.image?.credit || '',
         }));
       }
-      if (Array.isArray(data.faqs) && data.faqs.length > 0) {
+      if (Array.isArray(data.faqs)) {
         faqsState = data.faqs;
       }
       if (Array.isArray(data.tags)) $('f-tags').value = data.tags.join(', ');
@@ -939,6 +960,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       draftVersion++;
       clearLocalAutosave();
       currentEditId = null;
+      pendingProductionId = null;
       slugTouched = false;
       $('f-trilha').value = 'ia';
       $('f-status').value = 'draft';
@@ -1178,126 +1200,325 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       }
     };
 
-    const runFullGeneration = async ({ topic, trilha, foco, sourceUrls, triggerBtn = null }) => {
-      const st = $('ai-status');
-      const btn = $('btn-run-ai');
-      const allTrendBtns = Array.from(document.querySelectorAll('[data-pick-trend]'));
-      allTrendBtns.forEach((b) => { b.disabled = true; });
-      if (triggerBtn) {
-        triggerBtn.textContent = '● Produzindo pauta...';
+    const postEditorial = async (endpoint, payload) => {
+      const response = await fetch(`/api/admin/${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => ({}));
+      return { response, data };
+    };
+
+    const PRODUCTION_CACHE_PREFIX = 'op_admin_production_';
+
+    const clearPendingProduction = (id) => {
+      try { localStorage.removeItem(PRODUCTION_CACHE_PREFIX + id); } catch {}
+    };
+
+    const renderPendingProductions = () => {
+      const panel = $('editorial-recovery');
+      const list = $('editorial-recovery-list');
+      const pending = [];
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (!key.startsWith(PRODUCTION_CACHE_PREFIX)) continue;
+          const draft = JSON.parse(localStorage.getItem(key));
+          if (draft?.production_id && draft.titulo) pending.push(draft);
+        }
+      } catch {}
+      list.replaceChildren(...pending.map((draft) => {
+        const li = document.createElement('li');
+        li.className = 'flex flex-wrap items-center gap-2';
+        const title = document.createElement('span');
+        title.textContent = draft.titulo;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'font-semibold underline';
+        retry.textContent = 'Salvar rascunho';
+        const feedback = document.createElement('span');
+        feedback.setAttribute('role', 'status');
+        retry.addEventListener('click', async () => {
+          retry.disabled = true;
+          feedback.textContent = 'Salvando…';
+          try {
+            const { response, data } = await postEditorial('pautas', draft);
+            if (!response.ok || !data.ok || !data.pauta?.id) throw new Error(data.error || 'Não foi possível salvar.');
+            clearPendingProduction(draft.production_id);
+            const link = document.createElement('a');
+            link.className = 'font-semibold underline';
+            link.href = `/admin/editor?id=${encodeURIComponent(data.pauta.id)}`;
+            link.textContent = 'Abrir pauta salva';
+            retry.replaceWith(link);
+            feedback.textContent = 'Pauta salva.';
+          } catch (error) {
+            feedback.textContent = error.message;
+            retry.disabled = false;
+          }
+        });
+        li.append(title, retry, feedback);
+        return li;
+      }));
+      panel.hidden = pending.length === 0;
+    };
+
+    const requestGeneratedImage = async (payload) => {
+      const { response, data } = await postEditorial('generate-image', payload);
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível gerar a imagem.');
+      return data;
+    };
+
+    const cropGeneratedCover = async (image, title) => {
+      // Preserve native detail. Only crop if the source has enough pixels for 1200×675.
+      const width = Math.min(image.width, image.height * 16 / 9);
+      if (!Number.isFinite(width) || width < 1200) return image;
+      const response = await fetch(image.url, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error('Não foi possível baixar a capa para ajustar o corte.');
+      const bitmap = await createImageBitmap(await response.blob());
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(Math.min(width, 1600) / 16) * 16;
+        canvas.height = canvas.width * 9 / 16;
+        const cropWidth = Math.min(bitmap.width, bitmap.height * 16 / 9);
+        const cropHeight = cropWidth * 9 / 16;
+        canvas.getContext('2d').drawImage(bitmap, (bitmap.width - cropWidth) / 2,
+          (bitmap.height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.88));
+        if (!blob) throw new Error('Não foi possível ajustar a capa para 16:9.');
+        const form = new FormData();
+        form.append('file', blob, `${slugify(title)}-capa.webp`);
+        const upload = await fetch('/api/admin/upload', { method: 'POST', body: form });
+        const data = await upload.json();
+        if (!upload.ok || !data.ok) throw new Error(data.error || 'Não foi possível enviar a capa ajustada.');
+        return { ...image, url: data.url, width: canvas.width, height: canvas.height, discoverReady: true };
+      } finally {
+        bitmap.close();
       }
-      btn.disabled = true;
-      btn.textContent = '1/2 Pesquisando e escrevendo...';
-      st.textContent = 'Passo 1/2: pesquisando fatos atualizados na web e montando a pauta completa (H1, H2, H3, TL;DR e FAQs)...';
-      st.className = 'rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium text-black/75';
-      showWorkingPill('Passo 1/2: pesquisando na web e escrevendo a pauta...');
+    };
+
+    const producePauta = async ({ topic, trilha, foco, sourceUrls, schedule, progress }) => {
+      const useSearch = $('ai-web-search').checked;
+      let consumedSuggestion;
+      const useCover = $('ai-auto-cover').checked;
+      const useMidImage = $('ai-mid-image').checked;
+      if (!topic) {
+        progress('1 de 4 · Encontrando uma pauta com fontes');
+        const cache = loadTrendsCache();
+        const cachedIndex = cache?.items.findIndex((item, index) =>
+          item.source_urls?.length && !cache.usedIndexes?.includes(index));
+        const cachedItem = cachedIndex >= 0 ? cache.items[cachedIndex] : null;
+        let suggestion = cachedItem;
+        if (cachedItem) consumedSuggestion = { cache, index: cachedIndex };
+        if (!suggestion) {
+          const { response, data } = await postEditorial('discover', { trilha: 'all' });
+          if (!response.ok || !data.ok) throw new Error(data.error || 'A pesquisa de pautas falhou.');
+          const fresh = { dateKey: getTodayBrtKey(), webSearchUsed: data.webSearchUsed, items: data.suggestions || [], usedIndexes: [] };
+          const index = fresh.items.findIndex((item) => item.source_urls?.length);
+          suggestion = fresh.items[index];
+          if (suggestion) consumedSuggestion = { cache: fresh, index };
+        }
+        if (!suggestion) throw new Error('A busca não encontrou uma pauta com fontes. Informe um tema ou uma referência.');
+        topic = `${suggestion.titulo}. ${suggestion.angulo}`;
+        trilha = suggestion.trilha;
+        foco = suggestion.foco;
+        sourceUrls = suggestion.source_urls;
+      }
+
+      progress('2 de 4 · Apurando, escrevendo e revisando');
+      const { response, data } = await postEditorial('generate', {
+        topic, trilha, foco, use_web_search: useSearch, source_urls: sourceUrls,
+      });
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível gerar o texto.');
+      const draft = {
+        ...data.draft, slug: slugify(data.draft.titulo), status: 'draft',
+        production_id: crypto.randomUUID(),
+      };
+      const blockers = [...(data.review?.blockers || [])];
+      const warnings = [];
+
+      if (useCover) {
+        progress('3 de 4 · Gerando a capa e verificando as dimensões');
+        try {
+          let image = await requestGeneratedImage({
+            titulo: draft.titulo, trilha, prompt: draft.imagem_alt, discover_cover: true,
+          });
+          if (!image.discoverReady) {
+            try {
+              image = await cropGeneratedCover(image, draft.titulo);
+            } catch (error) {
+              warnings.push(error.message);
+            }
+          }
+          draft.imagem_url = image.url;
+          draft.imagem_credito = 'Ilustração gerada por IA · OlhaPauta';
+          if (!image.discoverReady) {
+            blockers.push(`A capa de ${image.width}×${image.height} px não atende ao formato de pelo menos 1200 px em 16:9.`);
+          }
+        } catch (error) {
+          blockers.push(`A capa não pôde ser gerada. ${error.message}`);
+        }
+      } else {
+        blockers.push('A geração automática de capa está desligada.');
+      }
+
+      if (useMidImage && draft.imagem_url && draft.conteudo.length >= 2) {
+        progress('3 de 4 · Gerando a ilustração complementar');
+        const section = draft.conteudo[1];
+        const subject = section.heading || draft.titulo;
+        try {
+          const image = await requestGeneratedImage({
+            titulo: subject, trilha, prompt: `Ilustração conceitual sobre ${subject}`,
+          });
+          section.image = {
+            url: image.url, alt: subject, caption: 'Ilustração gerada por IA · OlhaPauta',
+          };
+        } catch (error) {
+          warnings.push(`Ilustração complementar indisponível. ${error.message}`);
+        }
+      }
+
+      progress('4 de 4 · Salvando a pauta');
+      const canSchedule = schedule && !blockers.length && Boolean(data.approval);
+      if (schedule && !blockers.length && !data.approval) {
+        blockers.push('A aprovação automática da revisão está indisponível.');
+      }
+      try {
+        localStorage.setItem(PRODUCTION_CACHE_PREFIX + draft.production_id, JSON.stringify(draft));
+      } catch {
+        warnings.push('Não foi possível guardar uma cópia de recuperação neste navegador.');
+      }
+      let saved;
+      let scheduleProblems = [];
+      if (canSchedule) {
+        try {
+          saved = await postEditorial('pautas', {
+            ...draft, status: 'published', auto_schedule: true, editorial_approval: data.approval,
+            daily_limit: getDailyLimit(),
+          });
+          if (!saved.response.ok || !saved.data.ok) {
+            scheduleProblems = saved.data.blockers || [saved.data.error || 'Agendamento indisponível.'];
+          }
+        } catch {
+          scheduleProblems = ['O servidor não confirmou o agendamento.'];
+        }
+      }
+      try {
+        if (!saved?.response.ok || !saved?.data.ok) saved = await postEditorial('pautas', draft);
+        if (!saved.response.ok || !saved.data.ok) throw new Error(saved.data.error || 'Falha ao salvar.');
+      } catch (error) {
+        blockers.push(...scheduleProblems);
+        renderPendingProductions();
+        return { draft, review: data.review, blockers, warnings, error: error.message };
+      }
+      if (saved.data.pauta?.status !== 'published') blockers.push(...scheduleProblems);
+      clearPendingProduction(draft.production_id);
+      renderPendingProductions();
+      if (consumedSuggestion) {
+        const { cache, index } = consumedSuggestion;
+        const updated = {
+          ...cache, usedIndexes: [...new Set([...(cache.usedIndexes || []), index])],
+          statusByIndex: { ...cache.statusByIndex, [index]: saved.data.scheduled ? 'Agendada' : 'Rascunho salvo' },
+        };
+        saveTrendsCache(updated);
+        renderTrendsList(updated);
+      }
+      if (saved.data.rhythm) {
+        Object.assign(rhythm, saved.data.rhythm);
+        refreshScheduleButtonUi();
+      }
+      return { draft, review: data.review, blockers, warnings, saved: saved.data };
+    };
+
+    const displayEditorialReview = (result) => {
+      const box = $('editorial-report');
+      const summary = $('editorial-summary');
+      const saveLink = $('editorial-saved-link');
+      const list = $('editorial-findings');
+      const items = [
+        ...(result.review?.revised ? ['O texto foi reescrito após a primeira revisão.'] : []),
+        ...result.blockers,
+        ...result.warnings,
+        ...(result.blockers.length ? result.review?.prioridades || [] : []),
+      ];
+      list.replaceChildren(...items.map((message) => {
+        const li = document.createElement('li');
+        li.textContent = message;
+        return li;
+      }));
+      const confirmed = result.review?.evidence?.filter((item) => item.confirmed) || [];
+      const evidence = $('editorial-evidence');
+      evidence.replaceChildren(...confirmed.map((item) => {
+        const li = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = item.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'underline';
+        link.textContent = new URL(item.url).hostname;
+        const excerpt = document.createElement('p');
+        excerpt.className = 'ml-3 mt-1 text-black/65';
+        excerpt.textContent = item.trecho;
+        li.append(`${item.afirmacao} · `, link, excerpt);
+        return li;
+      }));
+      $('editorial-evidence-wrap').hidden = !confirmed.length;
+      const id = result.saved?.pauta?.id;
+      saveLink.hidden = !id;
+      if (id) saveLink.href = `/admin/editor?id=${encodeURIComponent(id)}`;
+      summary.textContent = result.error
+        ? `Pauta produzida, mas não foi salva. ${result.error}`
+        : result.saved?.scheduled
+          ? `Pauta agendada · ${result.saved.scheduledLabel}`
+          : result.saved?.pauta?.status === 'published'
+            ? 'Pauta publicada'
+            : result.blockers.length ? 'Rascunho salvo com pendências' : 'Rascunho revisado e salvo';
+      box.hidden = false;
+    };
+
+    const setGenerationControls = (disabled) => {
+      for (const id of ['btn-run-ai', 'btn-run-batch', 'btn-discover-trends']) $(id).disabled = disabled;
+      document.querySelectorAll('[data-pick-trend]').forEach((button) => { button.disabled = disabled; });
+    };
+
+    const runFullGeneration = async (input) => {
+      const status = $('ai-status');
+      const initialVersion = draftVersion;
+      const openedPauta = currentEditId;
+      const originalForm = JSON.stringify(collectPayload());
+      const canHydrateEditor = !openedPauta && !hasUnsavedChanges;
+      setGenerationControls(true);
+      $('editorial-report').hidden = true;
+      status.className = 'rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium text-black/75';
+      const progress = (message) => {
+        status.textContent = message;
+        showWorkingPill(message);
+      };
 
       try {
-        const res = await fetch('/api/admin/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            topic,
-            trilha,
-            foco,
-            use_web_search: $('ai-web-search').checked,
-            source_urls: sourceUrls,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'Erro ao gerar texto.');
-        slugTouched = false;
-        hydrateForm(data.draft);
-
-        const searchLabel =
-          data.webSearchUsed && data.webSearchUsed !== 'none'
-            ? ` · busca: ${data.webSearchUsed}`
-            : '';
-
-        const capturedVersion = draftVersion;
-        let coverOk = false;
-        let coverProvider = '';
-        let coverErrMsg = '';
-
-        if ($('ai-auto-cover').checked) {
-          btn.textContent = '2/2 Gerando capa 16:9...';
-          st.textContent = `Passo 2/2: texto pronto${searchLabel}! Gerando capa original 16:9 e salvando no Supabase Storage...`;
-          showWorkingPill('Passo 2/2: texto pronto! Gerando capa 16:9...');
-          try {
-            const imgRes = await fetch('/api/admin/generate-image', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                titulo: $('f-titulo').value.trim(),
-                trilha: $('f-trilha').value,
-                prompt: $('f-imagem-alt').value.trim(),
-              }),
-            });
-            const imgData = await imgRes.json().catch(() => ({}));
-            if (imgRes.ok && imgData.ok && draftVersion === capturedVersion) {
-              $('f-imagem-url').value = imgData.url;
-              $('f-imagem-credito').value = 'Ilustração Editorial OlhaPauta';
-              updateQuality();
-              coverOk = true;
-              coverProvider = imgData.providerUsed || 'IA';
-            } else {
-              coverErrMsg = imgData.error || 'erro';
-            }
-          } catch (imgErr) {
-            coverErrMsg = imgErr.message || 'erro de rede';
+        const result = await producePauta({ ...input, schedule: $('ai-auto-schedule').checked, progress });
+        displayEditorialReview(result);
+        status.textContent = '';
+        status.classList.add('hidden');
+        if (canHydrateEditor && draftVersion === initialVersion && JSON.stringify(collectPayload()) === originalForm) {
+          hydrateForm({ ...result.draft, ...result.saved?.pauta });
+          if (result.saved?.pauta?.id) {
+            clearLocalAutosave();
+            currentEditId = result.saved.pauta.id;
+            slugTouched = true;
+            window.history.replaceState({}, '', `/admin/editor?id=${encodeURIComponent(currentEditId)}`);
+          } else {
+            pendingProductionId = result.draft.production_id;
+            saveLocalAutosave();
           }
         }
-
-        // Imagem complementar no meio do texto (independente da capa, protegida contra troca de rascunho/seção)
-        if ($('ai-mid-image')?.checked && draftVersion === capturedVersion && sectionsState.length >= 2) {
-          const targetMidSec = sectionsState[1];
-          const midHeading = (targetMidSec?.heading || $('f-titulo').value || '').trim();
-          if (targetMidSec && midHeading) {
-            showWorkingPill('Gerando imagem complementar no meio do texto...');
-            try {
-              const midRes = await fetch('/api/admin/generate-image', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  titulo: midHeading,
-                  trilha: $('f-trilha').value,
-                  prompt: `Cena editorial complementar diferente da capa ilustrando: ${midHeading}`,
-                }),
-              });
-              const midData = await midRes.json().catch(() => ({}));
-              if (midRes.ok && midData.ok && draftVersion === capturedVersion && sectionsState.includes(targetMidSec)) {
-                targetMidSec.imageUrl = midData.url;
-                targetMidSec.imageAlt = midHeading;
-                targetMidSec.imageCaption = 'Ilustração Editorial OlhaPauta';
-                renderSections();
-                updateQuality();
-              }
-            } catch {}
-          }
-        }
-
-        const videoNote = $('f-video-url').value.trim() ? ' · vídeo YouTube detectado' : '';
-        if ($('ai-auto-cover').checked && coverOk) {
-          st.textContent = `Tudo pronto (${coverProvider}${searchLabel}${videoNote})! Confira o Semáforo Google à direita e clique em "Publicar agora" ou "Agendar".`;
-          st.className = 'rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
-        } else if ($('ai-auto-cover').checked && !coverOk) {
-          st.textContent = `Texto pronto${searchLabel}${videoNote}, mas a capa falhou (${coverErrMsg}). Você pode clicar em "Gerar capa 16:9" ou buscar foto livre.`;
-          st.className = 'rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900';
-        } else {
-          st.textContent = `Rascunho pronto${searchLabel}${videoNote}! Adicione a capa 16:9 e clique em "Publicar agora" ou "Agendar".`;
-          st.className = 'rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
-        }
-      } catch (err) {
-        st.textContent = err.message || 'Erro inesperado.';
-        st.className = 'rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800';
+        return Boolean(result.saved);
+      } catch (error) {
+        status.textContent = error.message || 'Erro inesperado ao produzir a pauta.';
+        status.className = 'rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800';
+        return false;
       } finally {
         hideWorkingPill();
-        btn.disabled = false;
-        btn.textContent = '⚡ Criar pauta completa (Texto + Capa)';
-        allTrendBtns.forEach((b) => {
-          b.disabled = false;
-          b.textContent = '⚡ Criar esta pauta (1 clique)';
-        });
+        setGenerationControls(false);
       }
     };
 
@@ -1332,7 +1553,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       const usedSet = new Set(Array.isArray(cache.usedIndexes) ? cache.usedIndexes : []);
       const statusMap = cache.statusByIndex || {};
 
-      $('trends-label').textContent = `${cache.items.length} pautas em alta hoje (${cache.webSearchUsed || 'cache'}) — salvas no seu navegador para não gastar busca de novo:`;
+      $('trends-label').textContent = `${cache.items.length} sugestões para hoje (${cache.webSearchUsed || 'cache'})`;
       list.innerHTML = cache.items
         .map((item, idx) => {
           const isUsed = usedSet.has(idx);
@@ -1376,19 +1597,17 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
             usedIndexes: nextUsed,
             statusByIndex: { ...(cache.statusByIndex || {}), [String(idx)]: '✓ Já gerada' },
           };
-          saveTrendsCache(updatedCache);
-
-          $('f-trilha').value = chosen.trilha;
           $('ai-foco').value = chosen.foco;
           $('ai-topic').value = `${chosen.titulo}. ${chosen.angulo}`;
-          if (chosen.source_urls?.length) $('ai-sources').value = chosen.source_urls.join(', ');
+          $('ai-sources').value = (chosen.source_urls || []).join(', ');
           runFullGeneration({
             topic: `${chosen.titulo}. ${chosen.angulo}`,
             trilha: chosen.trilha,
             foco: chosen.foco,
             sourceUrls: chosen.source_urls || [],
-            triggerBtn: pickBtn,
-          }).then(() => {
+          }).then((saved) => {
+            if (!saved) return;
+            saveTrendsCache(updatedCache);
             renderTrendsList(updatedCache);
           });
         });
@@ -1413,31 +1632,15 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         .slice(0, maxCount);
 
       if (pendingIndexes.length === 0) {
-        alert('Todas as pautas pesquisadas hoje já foram geradas! Clique em "✦ Buscar o que está em alta hoje" para pesquisar novas.');
-        return;
-      }
-
-      if (
-        !confirm(
-          `Vou gerar ${pendingIndexes.length} pauta(s) em sequência (texto + capa 16:9${$('ai-mid-image')?.checked ? ' + imagem no meio do texto' : ''}) e agendar automaticamente nos próximos horários nobres do Discover (08h00, 12h30, 18h30 BRT).\n\nSe alguma não passar no Quality Gate, ela será salva como Rascunho para sua revisão. Deseja começar?`
-        )
-      ) {
+        alert('Todas as pautas pesquisadas hoje já foram geradas! Clique em "Buscar sugestões" para pesquisar novas.');
         return;
       }
 
       batchAbortRequested = false;
-      const batchBtn = $('btn-run-batch');
       const stopBtn = $('btn-stop-batch');
-      const discoverBtn = $('btn-discover-trends');
-      const runAiBtn = $('btn-run-ai');
       const st = $('ai-status');
-      const setCompetingDisabled = (disabled) => {
-        if (batchBtn) batchBtn.disabled = disabled;
-        if (discoverBtn) discoverBtn.disabled = disabled;
-        if (runAiBtn) runAiBtn.disabled = disabled;
-        document.querySelectorAll('[data-pick-trend]').forEach((b) => { b.disabled = disabled; });
-      };
-      setCompetingDisabled(true);
+      setGenerationControls(true);
+      st.className = 'rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium';
       if (stopBtn) stopBtn.classList.remove('hidden');
 
       let scheduledOk = 0;
@@ -1457,160 +1660,31 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
           const labelStep = `Lote ${step + 1}/${pendingIndexes.length}`;
 
           try {
-            showWorkingPill(`${labelStep}: escrevendo "${item.titulo.slice(0, 38)}..."`);
-            st.textContent = `${labelStep}: pesquisando na web e escrevendo "${item.titulo}"...`;
-            st.className = 'rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium text-black/75';
-
-            const genRes = await fetch('/api/admin/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                topic: `${item.titulo}. ${item.angulo}`,
-                trilha: item.trilha,
-                foco: item.foco,
-                use_web_search: $('ai-web-search').checked,
-                source_urls: item.source_urls || [],
-              }),
+            const result = await producePauta({
+              topic: `${item.titulo}. ${item.angulo}`, trilha: item.trilha, foco: item.foco,
+              sourceUrls: item.source_urls || [], schedule: true,
+              progress: (message) => {
+                st.textContent = `${labelStep} · ${message}`;
+                showWorkingPill(st.textContent);
+              },
             });
-            const genData = await genRes.json().catch(() => ({}));
-            if (!genRes.ok || !genData.ok || !genData.draft) {
-              failedCount++;
-              workingCache.statusByIndex[String(idx)] = '⚠ Erro ao gerar';
-              saveTrendsCache(workingCache);
-              renderTrendsList(workingCache);
-              setCompetingDisabled(true);
-              continue;
-            }
-
-            const draft = genData.draft;
-            const draftTitulo = (draft.titulo || item.titulo || '').trim();
-            const draftSlug = slugify(draft.slug || draftTitulo);
-
-            // Capa 16:9
-            if ($('ai-auto-cover').checked) {
-              showWorkingPill(`${labelStep}: gerando capa 16:9...`);
-              try {
-                const imgRes = await fetch('/api/admin/generate-image', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    titulo: draftTitulo,
-                    trilha: item.trilha,
-                    prompt: draft.imagem_alt || draftTitulo,
-                  }),
-                });
-                const imgData = await imgRes.json().catch(() => ({}));
-                if (imgRes.ok && imgData.ok) {
-                  draft.imagem_url = imgData.url;
-                  draft.imagem_credito = 'Ilustração Editorial OlhaPauta';
-                }
-              } catch {}
-            }
-
-            // Imagem complementar no meio do texto (seção #2)
-            if ($('ai-mid-image')?.checked && Array.isArray(draft.conteudo) && draft.conteudo.length >= 2) {
-              const midSec = draft.conteudo[1];
-              const midHeading = (midSec?.heading || draftTitulo).trim();
-              showWorkingPill(`${labelStep}: gerando imagem do meio do texto...`);
-              try {
-                const midRes = await fetch('/api/admin/generate-image', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    titulo: midHeading,
-                    trilha: item.trilha,
-                    prompt: `Cena editorial complementar diferente da capa ilustrando: ${midHeading}`,
-                  }),
-                });
-                const midData = await midRes.json().catch(() => ({}));
-                if (midRes.ok && midData.ok) {
-                  midSec.image = {
-                    url: midData.url,
-                    alt: midHeading,
-                    caption: 'Ilustração Editorial OlhaPauta',
-                  };
-                }
-              } catch {}
-            }
-
-            // Garante link interno se já houver pautas publicadas
-            const draftText = JSON.stringify(draft.conteudo || []);
-            const otherPub = (publishedLinks || []).filter((p) => p.slug !== draftSlug);
-            if (otherPub.length > 0 && !/\/pauta\/[a-z0-9-]+/i.test(draftText) && Array.isArray(draft.conteudo) && draft.conteudo.length > 0) {
-              const pick = otherPub.find((p) => p.trilha === item.trilha) || otherPub[0];
-              const tIdx = draft.conteudo.length >= 2 ? 1 : 0;
-              draft.conteudo[tIdx].paragraphs = [
-                ...(draft.conteudo[tIdx].paragraphs || []),
-                `Leia também: [${pick.titulo}](/pauta/${pick.slug}).`,
-              ];
-            }
-
-            // Agenda no próximo horário nobre livre no servidor; se Quality Gate bloquear (422), salva como rascunho seguro
-            const slot = getActivePrimeSlot();
-            showWorkingPill(`${labelStep}: agendando para ${slot?.shortLabel || 'próximo horário'}...`);
-            const savePayload = {
-              trilha: item.trilha,
-              status: 'published',
-              destaque: false,
-              titulo: draftTitulo,
-              slug: draftSlug,
-              subtitulo: draft.subtitulo || item.angulo || '',
-              resumo_curto: draft.resumo_curto || draft.subtitulo || item.angulo || '',
-              tldr: Array.isArray(draft.tldr) ? draft.tldr : [],
-              conteudo: Array.isArray(draft.conteudo) ? draft.conteudo : [],
-              faqs: Array.isArray(draft.faqs) ? draft.faqs : [],
-              tags: Array.isArray(draft.tags) ? draft.tags : [],
-              imagem_url: draft.imagem_url || '',
-              imagem_alt: draft.imagem_alt || draftTitulo,
-              imagem_credito: draft.imagem_credito || 'Ilustração Editorial OlhaPauta',
-              video_url: draft.video_url || null,
-              source_urls: Array.isArray(draft.source_urls) ? draft.source_urls : [],
-              autor_nome: 'Jonathas Costa',
-              autor_cargo: 'Fundador & Editor',
-              auto_schedule: true,
-              daily_limit: getDailyLimit(),
-              force: false,
-            };
-
-            const saveRes = await fetch('/api/admin/pautas', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(savePayload),
-            });
-            const saveData = await saveRes.json().catch(() => ({}));
-
-            if (saveRes.ok && saveData.ok) {
+            if (!result.saved) throw new Error(result.error || 'Erro ao salvar');
+            workingCache.usedIndexes = Array.from(new Set([...workingCache.usedIndexes, idx]));
+            if (result.saved.scheduled) {
               scheduledOk++;
-              if (saveData.rhythm) {
-                Object.assign(rhythm, saveData.rhythm);
-                refreshScheduleButtonUi();
-              }
-              workingCache.usedIndexes = Array.from(new Set([...workingCache.usedIndexes, idx]));
-              workingCache.statusByIndex[String(idx)] = `✓ Agendada · ${saveData.scheduledLabel || slot?.shortLabel || 'OK'}`;
+              workingCache.statusByIndex[String(idx)] = `Agendada · ${result.saved.scheduledLabel}`;
             } else {
-              const draftRes = await fetch('/api/admin/pautas', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...savePayload, status: 'draft', auto_schedule: false }),
-              });
-              const draftData = await draftRes.json().catch(() => ({}));
-              if (draftRes.ok && draftData.ok) {
-                savedAsDraft++;
-                workingCache.usedIndexes = Array.from(new Set([...workingCache.usedIndexes, idx]));
-                workingCache.statusByIndex[String(idx)] = '⚠ Rascunho (revisar)';
-              } else {
-                failedCount++;
-                workingCache.statusByIndex[String(idx)] = '⚠ Erro ao salvar';
-              }
+              savedAsDraft++;
+              workingCache.statusByIndex[String(idx)] = `Rascunho · ${result.blockers[0] || 'Revisar'}`;
             }
-          } catch {
+          } catch (error) {
             failedCount++;
-            workingCache.statusByIndex[String(idx)] = '⚠ Falha de rede';
+            workingCache.statusByIndex[String(idx)] = `⚠ ${error.message || 'Não foi possível concluir'}`;
           }
 
           saveTrendsCache(workingCache);
           renderTrendsList(workingCache);
-          setCompetingDisabled(true);
+          setGenerationControls(true);
         }
 
         const fb = $('save-feedback');
@@ -1620,7 +1694,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         st.className = 'rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800';
       } finally {
         hideWorkingPill();
-        setCompetingDisabled(false);
+        setGenerationControls(false);
         if (stopBtn) stopBtn.classList.add('hidden');
       }
     });
@@ -1635,7 +1709,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     $('btn-discover-trends').addEventListener('click', async () => {
       const btn = $('btn-discover-trends');
       const st = $('ai-status');
-      btn.disabled = true;
+      setGenerationControls(true);
       btn.textContent = 'Pesquisando tendências de hoje...';
       st.textContent = 'Buscando o que está em alta hoje em IA, Tecnologia, Segurança e Negócios na linha editorial do OlhaPauta...';
       st.className = 'rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium text-black/75';
@@ -1666,20 +1740,14 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         st.className = 'rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800';
       } finally {
         hideWorkingPill();
-        btn.disabled = false;
-        btn.textContent = '✦ Buscar o que está em alta hoje';
+        setGenerationControls(false);
+        btn.textContent = 'Buscar sugestões';
       }
     });
 
     // 1-Click BYOK AI generation (from free topic input)
     $('btn-run-ai').addEventListener('click', async () => {
       const topic = $('ai-topic').value.trim();
-      const st = $('ai-status');
-      if (topic.length < 5) {
-        st.textContent = 'Digite um tema ou clique em "✦ Buscar o que está em alta hoje" acima!';
-        st.className = 'rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800';
-        return;
-      }
       runFullGeneration({
         topic,
         trilha: $('f-trilha').value,
@@ -1717,13 +1785,14 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       const fb = $('save-feedback');
       fb.className = 'mt-5 rounded-2xl bg-black/5 px-4 py-3 text-xs font-medium text-black/75';
       fb.textContent = scheduledAt
-        ? 'Agendando pauta no horário nobre do Discover...'
+        ? 'Agendando pauta no calendário editorial...'
         : statusOverride === 'published'
           ? 'Publicando e notificando IndexNow...'
           : 'Salvando...';
 
       const payload = {
         ...collectPayload(statusOverride),
+        production_id: pendingProductionId || undefined,
         force,
         scheduled_at: scheduledAt || undefined,
       };
@@ -1751,10 +1820,25 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       }
 
       clearLocalAutosave();
+      if (pendingProductionId) {
+        clearPendingProduction(pendingProductionId);
+        pendingProductionId = null;
+        renderPendingProductions();
+      }
+      if (data.pauta?.id && data.pauta.status !== payload.status) {
+        currentEditId = data.pauta.id;
+        slugTouched = true;
+        window.history.replaceState({}, '', `/admin/editor?id=${encodeURIComponent(currentEditId)}`);
+        $('f-slug').value = data.pauta.slug;
+        $('f-status').value = data.pauta.status;
+        saveLocalAutosave();
+        fb.className = 'mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900';
+        fb.textContent = 'A pauta já foi salva com outro status. Use o editor para confirmar a alteração.';
+        return;
+      }
       if (statusOverride === 'published') {
         const publishedUrl = escHtml(data.url || '');
         const publishedId = encodeURIComponent(data.pauta?.id || '');
-        const activeSlot = getActivePrimeSlot();
         if (data.rhythm) {
           Object.assign(rhythm, data.rhythm);
           refreshScheduleButtonUi();
@@ -1762,7 +1846,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         resetEditorForm();
         if (data.scheduled) {
           fb.className = 'mt-5 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-semibold text-blue-900';
-          fb.innerHTML = `Pauta agendada para <strong>${escHtml(activeSlot?.label || 'o próximo horário nobre')}</strong>! Ela entra no ar automaticamente.${publishedId ? ` · <a href="/admin/editor?id=${publishedId}" class="underline">Editar esta pauta</a>` : ''}`;
+          fb.innerHTML = `Pauta agendada para <strong>${escHtml(data.scheduledLabel || 'a janela editorial confirmada')}</strong>.${publishedId ? ` · <a href="/admin/editor?id=${publishedId}" class="underline">Editar esta pauta</a>` : ''}`;
         } else {
           fb.className = 'mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800';
           fb.innerHTML = `Pauta publicada e editor limpo para a próxima! <a href="${publishedUrl}" target="_blank" rel="noopener noreferrer" class="underline ml-1">Abrir no ar ↗</a>${publishedId ? ` · <a href="/admin/editor?id=${publishedId}" class="underline">Editar esta pauta</a>` : ''} ${data.indexNowSent ? '· IndexNow enviado' : ''}`;
@@ -1829,8 +1913,8 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       const h = img.naturalHeight;
       const badge = $('prev-img-dim');
       if (!badge || !w || !h) return;
-      const okDiscover = w >= 1200 && w > h;
-      badge.textContent = `${w}×${h}px ${okDiscover ? '· Discover OK' : '· Ideal >= 1200px 16:9'}`;
+      const okDiscover = w >= 1200 && Math.abs(w / h / (16 / 9) - 1) <= 0.035;
+      badge.textContent = `${w}×${h}px ${okDiscover ? '· Dimensões recomendadas' : '· Ideal >= 1200px 16:9'}`;
       badge.className = `text-[10px] font-semibold ${okDiscover ? 'text-emerald-700' : 'text-amber-700'}`;
     });
 
@@ -1841,6 +1925,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         const parsed = JSON.parse(rawLocal);
         if (parsed?.data?.titulo || parsed?.data?.conteudo?.length) {
           hydrateForm(parsed.data);
+          pendingProductionId = parsed.productionId || null;
           const fb = $('save-feedback');
           fb.className = 'mt-5 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900';
           fb.innerHTML = '<span>Rascunho local restaurado automaticamente! Você não perdeu nada.</span><button id="btn-discard-local" type="button" class="rounded-full border border-amber-400 px-3 py-1 text-[11px] font-semibold hover:bg-amber-100 cursor-pointer">Descartar rascunho local</button>';
@@ -1854,6 +1939,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       return false;
     };
 
+    renderPendingProductions();
     if (!tryRestoreLocalAutosave()) {
       if (initialPauta) {
         hydrateForm(initialPauta);

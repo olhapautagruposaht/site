@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { fetchPublishedPautas } from '../../lib/supabase';
+import { editorialHref, editorialLinks } from '../../lib/editorial-links';
 
 const { slug } = Astro.params;
 const allPautas = await fetchPublishedPautas();
@@ -13,6 +14,26 @@ if (currentIndex === -1) {
 }
 
 const pauta = allPautas[currentIndex];
+const firstSection = pauta.conteudo[0];
+const opening = firstSection && !firstSection.heading && !firstSection.image &&
+  !firstSection.subsections?.length && !firstSection.quote && !firstSection.callout && !firstSection.bullets?.length
+  ? firstSection.paragraphs : [];
+const contentStart = opening.length ? 1 : 0;
+const sectionWords = pauta.conteudo.map((section) => [
+  ...section.paragraphs, ...(section.subsections ?? []).flatMap((sub) => sub.paragraphs),
+  ...(section.bullets ?? []),
+].join(' ').replace(/\]\([^)]+\)/g, ']').split(/\s+/).filter(Boolean).length);
+const totalWords = sectionWords.reduce((sum, words) => sum + words, 0);
+const inlineAds = new Map<number, number>();
+let wordsSeen = 0;
+let lastAdAt = 0;
+sectionWords.forEach((words, index) => {
+  wordsSeen += words;
+  if (index >= contentStart && inlineAds.size < 2 && wordsSeen - lastAdAt >= 350 && totalWords - wordsSeen >= 200) {
+    inlineAds.set(index, inlineAds.size + 1);
+    lastAdAt = wordsSeen;
+  }
+});
 const nextPauta = allPautas.length > 1 ? allPautas[(currentIndex + 1) % allPautas.length] : null;
 const relatedPautas = allPautas
   .filter((p) => p.slug !== pauta.slug && p.slug !== nextPauta?.slug)
@@ -49,25 +70,23 @@ const formatSourceLabel = (rawUrl: string) => {
   }
 };
 
-// XSS-safe rich paragraph renderer: escapes all HTML first, then converts only strictly validated internal (/pauta/slug) and HTTPS Markdown links
-const INTERNAL_PATH_RE = /^\/pautas?\/[a-z0-9-]+$/;
 const renderRichText = (text: string) => {
-  const escaped = escapeHtmlText(text);
-  return escaped.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, rawHref: string) => {
-    const decoded = rawHref.replace(/&amp;/g, '&').trim();
-    if (INTERNAL_PATH_RE.test(decoded)) {
-      return `<a href="${escapeHtmlText(decoded)}" data-astro-prefetch="viewport" class="font-medium underline decoration-[var(--color-accent)]/60 underline-offset-4 hover:decoration-[var(--color-accent)]">${label}</a>`;
+  let rendered = '';
+  let cursor = 0;
+  for (const link of editorialLinks(text)) {
+    rendered += escapeHtmlText(text.slice(cursor, link.start));
+    const label = escapeHtmlText(link.label);
+    const href = editorialHref(link.rawHref);
+    if (href?.startsWith('/')) {
+      rendered += `<a href="${escapeHtmlText(href)}" data-astro-prefetch="viewport" class="font-medium underline decoration-[var(--color-accent)]/60 underline-offset-4 hover:decoration-[var(--color-accent)]">${label}</a>`;
+    } else if (href) {
+      rendered += `<a href="${escapeHtmlText(href)}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-4 hover:opacity-75">${label}</a>`;
+    } else {
+      rendered += label;
     }
-    try {
-      const parsed = new URL(decoded);
-      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
-        return `<a href="${escapeHtmlText(parsed.toString())}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-4 hover:opacity-75">${label}</a>`;
-      }
-    } catch {
-      // Ignore invalid URLs
-    }
-    return label;
-  });
+    cursor = link.end;
+  }
+  return rendered + escapeHtmlText(text.slice(cursor));
 };
 
 Astro.response.headers.set(
@@ -77,11 +96,12 @@ Astro.response.headers.set(
 
 const pageUrl = `https://olhapauta.com.br/pauta/${pauta.slug}`;
 
-const formattedDate = new Intl.DateTimeFormat('pt-BR', {
+const formatDate = (iso: string) => new Intl.DateTimeFormat('pt-BR', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-}).format(new Date(pauta.dataISO));
+}).format(new Date(iso));
+const formattedDate = formatDate(pauta.dataISO);
 
 const authorInitials = pauta.autor.nome
   .split(' ')
@@ -99,14 +119,12 @@ const graph: Record<string, unknown>[] = [
       {
         '@type': 'ImageObject',
         url: pauta.imagem.url,
-        width: 1600,
-        height: 900,
         caption: pauta.imagem.alt,
         creditText: pauta.imagem.credito,
       },
     ],
     datePublished: pauta.dataISO,
-    dateModified: pauta.dataISO,
+    dateModified: pauta.atualizadoISO,
     inLanguage: 'pt-BR',
     articleSection: pauta.trilhaLabel,
     keywords: pauta.tags.join(', '),
@@ -211,7 +229,7 @@ const jsonLd = {
   ogType="article"
   canonicalPath={`/pauta/${pauta.slug}`}
   publishedTime={pauta.dataISO}
-  modifiedTime={pauta.dataISO}
+  modifiedTime={pauta.atualizadoISO}
   articleSection={pauta.trilhaLabel}
   jsonLd={jsonLd}
   showReadingBar={true}
@@ -412,6 +430,11 @@ const jsonLd = {
 
     <!-- Centered Reading Column (650px, Apple Newsroom measure) -->
     <div class="mx-auto max-w-[650px] mt-10 sm:mt-12">
+      {opening.length > 0 && (
+        <div id="article-opening" class="editorial-prose mb-8 text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
+          {opening.map((paragraph) => <p set:html={renderRichText(paragraph)} />)}
+        </div>
+      )}
       <!-- Direct Answer Box ("Em 30 segundos" for AIO / GEO) -->
       <aside
         aria-label="Resumo da pauta"
@@ -459,8 +482,8 @@ const jsonLd = {
           </div>
         )}
 
-        {pauta.conteudo.map((section, idx) => (
-          <section id={section.heading ? `secao-${idx + 1}` : undefined} class="scroll-mt-24">
+        {pauta.conteudo.slice(contentStart).map((section, idx) => (
+          <section id={section.heading ? `secao-${idx + contentStart + 1}` : undefined} class="scroll-mt-24">
             {section.heading && <h2>{section.heading}</h2>}
             {section.paragraphs.map((p) => <p set:html={renderRichText(p)} />)}
 
@@ -510,7 +533,7 @@ const jsonLd = {
             )}
 
             {/* AdSense In-Article Slots spaced apart (never stacked) + Inline Internal Link Card */}
-            {idx === 0 && pauta.conteudo.length > 1 && (
+            {inlineAds.get(idx + contentStart) === 1 && (
               <AdSlot slotName="in-article-1" slotId="2862621926" format="in-article" minHeight="min-h-[250px]" />
             )}
             {idx === 1 && inlineReadMore && pauta.conteudo.length > 2 && (
@@ -527,7 +550,7 @@ const jsonLd = {
                 </a>
               </aside>
             )}
-            {idx === 2 && pauta.conteudo.length > 3 && (
+            {inlineAds.get(idx + contentStart) === 2 && (
               <AdSlot slotName="in-article-2" slotId="3258385356" format="in-article" minHeight="min-h-[250px]" />
             )}
           </section>
@@ -589,7 +612,9 @@ const jsonLd = {
       )}
 
       {/* AdSense End-of-Article Multiplex Slot */}
-      <AdSlot slotName="after-article" slotId="9236458588" format="multiplex" minHeight="min-h-[280px]" />
+      {totalWords >= 400 && (
+        <AdSlot slotName="after-article" slotId="9236458588" format="multiplex" minHeight="min-h-[280px]" />
+      )}
 
       <!-- Author Credit (E-E-A-T) -->
       <div class="mt-8 flex items-center gap-3 border-t border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] pt-6">
@@ -601,7 +626,8 @@ const jsonLd = {
             {pauta.autor.nome}
           </p>
           <p class="text-xs text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
-            {pauta.autor.cargo} · Atualizado em {formattedDate}
+            {pauta.autor.cargo} · {pauta.atualizadoISO ? 'Atualizado em ' : 'Publicado em '}
+            <time datetime={pauta.atualizadoISO ?? pauta.dataISO}>{formatDate(pauta.atualizadoISO ?? pauta.dataISO)}</time>
           </p>
         </div>
       </div>
@@ -811,7 +837,7 @@ const jsonLd = {
           const getArticleText = () => {
             const title = document.querySelector('article h1')?.textContent?.trim() || '';
             const subtitle = document.querySelector('article header p')?.textContent?.trim() || '';
-            const body = document.getElementById('article-body')?.innerText?.trim() || '';
+            const body = ['article-opening', 'article-body'].map((id) => document.getElementById(id)?.innerText?.trim()).filter(Boolean).join('\n\n');
             return `${title}. ${subtitle}. ${body}`;
           };
 
