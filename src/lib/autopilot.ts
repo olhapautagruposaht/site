@@ -107,14 +107,19 @@ export function dueSlots(config: AutopilotConfig, runs: AutopilotRun[], now = ne
 
 type Call = (path: string, body: unknown) => Promise<{ ok: boolean; status: number; data: any }>;
 
-export function makeCaller(origin: string, apiKey: string, timeoutMs = 280_000): Call {
+export type Handler = (ctx: any) => Promise<Response>;
+
+/** Chama os handlers das rotas diretamente (um Worker não consegue fazer fetch no próprio domínio: dá erro 522). */
+export function makeCaller(origin: string, apiKey: string, handlers: Record<string, Handler>, ctx: { cookies: unknown; locals: unknown }): Call {
   return async (path, body) => {
-    const res = await fetch(`${origin}${path}`, {
+    const handler = handlers[path];
+    if (!handler) return { ok: false, status: 404, data: { error: `Rota ${path} indisponível.` } };
+    const request = new Request(`${origin}${path}`, {
       method: 'POST',
-      signal: AbortSignal.timeout(timeoutMs),
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(body),
     });
+    const res = await handler({ request, cookies: ctx.cookies, locals: ctx.locals, url: new URL(request.url) });
     const data = await res.json().catch(() => ({}));
     return { ok: res.ok && data?.ok !== false, status: res.status, data };
   };

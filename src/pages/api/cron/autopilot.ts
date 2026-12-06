@@ -2,6 +2,10 @@ import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getBotApiKeys, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
 import { brtNow, dueSlots, loadConfig, makeCaller, produceForSlot, type AutopilotRun } from '../../../lib/autopilot';
 import { getRuntimeEnv } from '../../../lib/env';
+import { POST as discoverRoute } from '../admin/discover';
+import { POST as generateRoute } from '../admin/generate';
+import { POST as imageRoute } from '../admin/generate-image';
+import { POST as pautasRoute } from '../admin/pautas';
 
 /**
  * Piloto automático: chamado a cada 20 min pelo GitHub Actions. Produz no máximo UMA pauta por chamada
@@ -50,7 +54,12 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const { data: started } = await client.from('autopilot_runs')
     .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha }).select('id').single();
 
-  const call = makeCaller(new URL(request.url).origin, keys[0]);
+  const call = makeCaller(new URL(request.url).origin, keys[0], {
+    '/api/admin/discover': discoverRoute,
+    '/api/admin/generate': generateRoute,
+    '/api/admin/generate-image': imageRoute,
+    '/api/admin/pautas': pautasRoute,
+  }, { cookies, locals });
   let result;
   try {
     result = await produceForSlot(call, config, slot);
