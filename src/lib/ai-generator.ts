@@ -913,8 +913,20 @@ FICHA: ${brief}`;
     }
     throw e;
   }
+  // Tolerância a deslizes comuns: mais de 3 pontos no resumo, campos nulos
+  if (draftJson && typeof draftJson === 'object') {
+    const d = draftJson as Record<string, unknown>;
+    if (Array.isArray(d.tldr) && d.tldr.length > 3) d.tldr = d.tldr.slice(0, 3);
+    if (d.faqs === null) d.faqs = [];
+    if (d.tags === null) d.tags = [];
+  }
   const parsed = v.safeParse(draftSchema, draftJson);
-  if (!parsed.success) throw new Error('O modelo devolveu uma estrutura incompleta. Tente gerar novamente.');
+  if (!parsed.success) {
+    const issue = parsed.issues[0];
+    const where = (issue.path ?? []).map((p) => String((p as { key?: unknown }).key)).join('.');
+    console.error('[generate] estrutura inválida:', where, issue.message, JSON.stringify(draftJson).slice(0, 500));
+    throw new Error(`O modelo devolveu uma estrutura incompleta (${where || 'raiz'}: ${issue.message}). Tente gerar novamente.`);
+  }
 
   const allCandidateUrls = Array.from(new Set([...userSources, ...discoveredUrls]));
   // Extrai e verifica um vídeo real e incorporável do YouTube (valida hostname + oEmbed, nunca aceita URL fabricada)
