@@ -675,6 +675,21 @@ const jsonLd = {
         </div>
       </div>
 
+      <!-- Compartilhar no fim da pauta (celular: abre a folha nativa com Instagram, WhatsApp etc.) -->
+      <section aria-label="Compartilhar esta pauta" class="mt-10 rounded-2xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)] p-5 sm:p-6" id="end-share">
+        <p class="text-[15px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">Gostou? Mande para alguém que precisa ler.</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button id="end-native-share" type="button" class="hidden items-center gap-2 rounded-full bg-[var(--color-ink)] dark:bg-[var(--color-dark-ink)] px-4 py-2.5 text-[13px] font-semibold text-[var(--color-paper)] dark:text-[var(--color-dark-paper)] cursor-pointer">
+            Compartilhar (Instagram e outros)
+          </button>
+          <a href={`https://wa.me/?text=${encodeURIComponent(`${pauta.titulo} ${pageUrl}`)}`} target="_blank" rel="noopener noreferrer" class="inline-flex items-center rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] px-4 py-2.5 text-[13px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:opacity-75">WhatsApp</a>
+          <a href={`https://t.me/share/url?url=${encodeURIComponent(pageUrl)}&text=${encodeURIComponent(pauta.titulo)}`} target="_blank" rel="noopener noreferrer" class="inline-flex items-center rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] px-4 py-2.5 text-[13px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:opacity-75">Telegram</a>
+          <a href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(pauta.titulo)}&url=${encodeURIComponent(pageUrl)}`} target="_blank" rel="noopener noreferrer" class="inline-flex items-center rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] px-4 py-2.5 text-[13px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:opacity-75">X</a>
+          <button id="end-copy-link" type="button" class="inline-flex items-center rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] px-4 py-2.5 text-[13px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:opacity-75 cursor-pointer">Copiar link</button>
+        </div>
+        <p id="end-share-hint" class="mt-3 text-[12px] text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]" aria-live="polite">Para o Instagram, copie o link e cole nos stories ou na bio.</p>
+      </section>
+
       <!-- Primary Next Pauta Card (only when there are 2+ pautas) -->
       {nextPauta && (
         <section aria-label="Próxima pauta" class="mt-12">
@@ -862,6 +877,28 @@ const jsonLd = {
             } catch {}
           });
         }
+
+        // Compartilhar no fim da pauta
+        const endNative = document.getElementById('end-native-share');
+        const endCopy = document.getElementById('end-copy-link');
+        const endHint = document.getElementById('end-share-hint');
+        if (navigator.share && endNative) {
+          endNative.classList.remove('hidden');
+          endNative.classList.add('inline-flex');
+          endNative.addEventListener('click', async () => {
+            try {
+              await navigator.share({ title: document.title, url: window.location.href });
+            } catch {}
+          });
+        }
+        endCopy?.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(window.location.href);
+            if (endHint) endHint.textContent = 'Link copiado. É só colar no Instagram, no WhatsApp ou onde quiser.';
+          } catch {
+            if (endHint) endHint.textContent = 'Não foi possível copiar. Copie o endereço na barra do navegador.';
+          }
+        });
 
         // Accessible Audio Reader (Web Speech API in pt-BR)
         const playBtn = document.getElementById('audio-play-btn');

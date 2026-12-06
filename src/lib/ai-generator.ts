@@ -699,21 +699,38 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
     'Você é o editor de Google Discover do OlhaPauta (pt-BR). Retorne APENAS um objeto JSON válido com a chave "suggestions" contendo 5 objetos. Proibido markdown, proibido travessão (— ou –).';
 
   if (settings.ai_provider === 'gemini') {
-    const gem = await callGeminiWithSearch(settings, prompt, 3500, discoverSysPrompt);
+    const gem = await callGeminiWithSearch(settings, prompt, 6500, discoverSysPrompt);
     raw = gem.text;
     groundingUrls = gem.groundingUrls;
     webSearchUsed = 'gemini-google-search';
   } else {
-    raw = await callProvider(settings, prompt, 3500, AbortSignal.timeout(90000), true, discoverSysPrompt);
+    raw = await callProvider(settings, prompt, 6500, AbortSignal.timeout(120000), true, discoverSysPrompt);
   }
 
   // Validação tolerante: aceita array solto ou { suggestions }, normaliza campos e descarta só os itens inválidos
   const rawJson = parseAiJson<unknown>(raw);
-  const rawList: unknown[] = Array.isArray(rawJson)
+  let rawList: unknown[] = Array.isArray(rawJson)
     ? rawJson
     : rawJson && typeof rawJson === 'object'
       ? (Object.values(rawJson as Record<string, unknown>).find((val) => Array.isArray(val)) as unknown[] | undefined) ?? []
       : [];
+  if (!rawList.length) {
+    // Resposta cortada pelo limite de tokens: o JSON externo ficou aberto. Recupera os objetos completos de dentro.
+    const text = stripReasoning(raw);
+    const salvaged: unknown[] = [];
+    for (let i = text.indexOf('{', text.indexOf('[') >= 0 ? text.indexOf('[') : 0); i >= 0 && i < text.length;) {
+      const end = findBalancedObjectEnd(text, i);
+      if (end < 0) break;
+      try {
+        const obj = JSON.parse(text.slice(i, end + 1));
+        if (obj && typeof obj === 'object' && 'titulo' in obj) salvaged.push(obj);
+      } catch {
+        // objeto malformado: ignora
+      }
+      i = text.indexOf('{', end + 1);
+    }
+    rawList = salvaged;
+  }
   const TRILHAS = ['ia', 'tecnologia', 'seguranca', 'negocios', 'guias'] as const;
   const normTrilha = (val: unknown): (typeof TRILHAS)[number] | null => {
     const t = String(val ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
