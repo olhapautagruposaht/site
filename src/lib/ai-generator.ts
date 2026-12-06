@@ -102,7 +102,7 @@ RETORNE APENAS UM OBJETO JSON VÁLIDO (sem markdown, sem \`\`\`json) neste forma
   "imagem_alt": "Descrição acessível da imagem de capa 16:9"
 }`;
 
-async function fetchReferenceSnippets(urls: string[]): Promise<(SourceEvidence & { requestedUrl: string })[]> {
+async function fetchReferenceSnippets(urls: string[]): Promise<(SourceEvidence & { requestedUrl: string; title?: string })[]> {
   const results = await Promise.all(urls.slice(0, 7).map(async (rawUrl) => {
     const signal = AbortSignal.timeout(6500);
     try {
@@ -126,14 +126,16 @@ async function fetchReferenceSnippets(urls: string[]): Promise<(SourceEvidence &
         }
         const bytes = await readResponseBytesWithLimit(response, 768 * 1024);
         const body = new TextDecoder().decode(bytes);
+        let pageTitle = '';
         const mainText = type.includes('text/plain') ? body : (() => {
           const { document } = parseHTML(body);
+          pageTitle = (document.querySelector('meta[property="og:title"]')?.getAttribute('content') ?? document.title ?? '').replace(/\s+/g, ' ').trim();
           for (const node of document.querySelectorAll('script, style, noscript, template')) node.remove();
           return new Readability(document).parse()?.textContent ??
             document.querySelector('article, main')?.textContent ?? '';
         })();
         const text = mainText.replace(/\s+/g, ' ').trim().slice(0, 5200);
-        return text.length >= 160 ? { url: safe, text, requestedUrl: rawUrl } : null;
+        return text.length >= 160 ? { url: safe, text, requestedUrl: rawUrl, title: pageTitle.slice(0, 200) } : null;
       }
     } catch {
       // A source that cannot be read does not count as evidence.
@@ -238,7 +240,8 @@ async function callProvider(
   maxTokens = 4500,
   signal?: AbortSignal,
   jsonMode = false,
-  customSystemPrompt?: string
+  customSystemPrompt?: string,
+  streaming = false
 ): Promise<string> {
   if (!settings.ai_api_key) {
     throw new Error('Chave de API não configurada em Minha IA (API).');
@@ -308,6 +311,7 @@ async function callProvider(
     if (useJsonMode && settings.ai_provider !== 'custom') {
       payload.response_format = { type: 'json_object' };
     }
+    if (streaming) payload.stream = true;
 
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -325,6 +329,53 @@ async function callProvider(
         errSnippet = `HTTP ${res.status}`;
       }
       throw new Error(`Provedor ${settings.ai_provider} HTTP ${res.status}: ${errSnippet}`);
+    }
+
+    if (streaming && res.body && (res.headers.get('content-type') || '').includes('text/event-stream')) {
+      // Leitura por stream: modelos lentos (ou com raciocínio longo) continuam válidos enquanto enviarem dados.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let content = '';
+      let reasoning = '';
+      let finish = 'unknown';
+      const IDLE_MS = 60000;
+      for (;;) {
+        let idle: ReturnType<typeof setTimeout> | undefined;
+        const chunk = await Promise.race([
+          reader.read(),
+          new Promise<never>((_, reject) => {
+            idle = setTimeout(() => reject(Object.assign(new Error('idle'), { name: 'TimeoutError' })), IDLE_MS);
+          }),
+        ]).finally(() => clearTimeout(idle));
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const dataStr = trimmed.slice(5).trim();
+          if (!dataStr || dataStr === '[DONE]') continue;
+          try {
+            const evt = JSON.parse(dataStr) as {
+              choices?: { finish_reason?: string | null; delta?: { content?: string | null; reasoning_content?: string | null } }[];
+            };
+            const choice = evt.choices?.[0];
+            if (choice?.delta?.content) content += choice.delta.content;
+            if (choice?.delta?.reasoning_content) reasoning += choice.delta.reasoning_content;
+            if (choice?.finish_reason) finish = choice.finish_reason;
+          } catch {
+            // linha parcial ou keep-alive: ignora
+          }
+        }
+      }
+      const rc = content.trim();
+      const rr = reasoning.trim();
+      return {
+        content: rc || (rr.includes('{') && rr.includes('}') ? rr : ''),
+        finishReason: finish,
+      };
     }
 
     const data = (await res.json()) as {
@@ -476,7 +527,8 @@ async function callProviderJson<T>(
       maxTokens,
       AbortSignal.timeout(timeoutMs),
       true,
-      customSystemPrompt
+      customSystemPrompt,
+      true
     );
     try {
       return parseAiJson<T>(raw);
@@ -655,17 +707,38 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
     raw = await callProvider(settings, prompt, 3500, AbortSignal.timeout(90000), true, discoverSysPrompt);
   }
 
-  const parsed = v.safeParse(v.object({
-    suggestions: v.array(v.object({
-      titulo: v.pipe(v.string(), v.trim(), v.minLength(10)),
-      trilha: v.picklist(['ia', 'tecnologia', 'seguranca', 'negocios', 'guias']),
-      foco: v.picklist(['discover', 'search']),
-      angulo: v.string(),
-      motivo: v.string(),
-      source_urls: v.optional(v.array(v.string()), []),
-    })),
-  }), parseAiJson<unknown>(raw));
-  if (!parsed.success) throw new Error('O modelo não devolveu sugestões editoriais válidas.');
+  // Validação tolerante: aceita array solto ou { suggestions }, normaliza campos e descarta só os itens inválidos
+  const rawJson = parseAiJson<unknown>(raw);
+  const rawList: unknown[] = Array.isArray(rawJson)
+    ? rawJson
+    : rawJson && typeof rawJson === 'object'
+      ? (Object.values(rawJson as Record<string, unknown>).find((val) => Array.isArray(val)) as unknown[] | undefined) ?? []
+      : [];
+  const TRILHAS = ['ia', 'tecnologia', 'seguranca', 'negocios', 'guias'] as const;
+  const normTrilha = (val: unknown): (typeof TRILHAS)[number] | null => {
+    const t = String(val ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    return (TRILHAS as readonly string[]).includes(t) ? (t as (typeof TRILHAS)[number]) : null;
+  };
+  const parsedSuggestions = rawList.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const o = item as Record<string, unknown>;
+    const titulo = typeof o.titulo === 'string' ? o.titulo.trim() : typeof o.title === 'string' ? o.title.trim() : '';
+    const trilha = normTrilha(o.trilha ?? o.editoria) ?? (trilhaFilter !== 'all' ? trilhaFilter : null);
+    if (titulo.length < 10 || !trilha) return [];
+    return [{
+      titulo,
+      trilha,
+      foco: String(o.foco ?? '').toLowerCase() === 'search' ? ('search' as const) : ('discover' as const),
+      angulo: typeof o.angulo === 'string' ? o.angulo : '',
+      motivo: typeof o.motivo === 'string' ? o.motivo : '',
+      source_urls: Array.isArray(o.source_urls) ? o.source_urls.filter((u): u is string => typeof u === 'string') : [],
+    }];
+  });
+  if (!parsedSuggestions.length) {
+    console.error('[ideias] resposta do modelo sem sugestões utilizáveis:', raw.slice(0, 600));
+    throw new Error('O modelo não devolveu sugestões editoriais válidas. Tente novamente em instantes.');
+  }
+  const parsed = { success: true as const, output: { suggestions: parsedSuggestions } };
   const filterSafeUrls = (list: unknown[]): string[] =>
     list
       .filter((u): u is string => typeof u === 'string')
@@ -755,11 +828,25 @@ export async function generatePautaDraft(
 ) {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const userSources = (input.sourceUrls ?? []).map(isEditorialSourceUrl).filter(Boolean);
-  const query = input.topic.slice(0, 380);
   const existing = input.existingPautas ?? [];
   let webSearchUsed = 'none';
   let discoveredUrls: string[] = [];
   const suppliedEvidence = fetchReferenceSnippets(userSources);
+
+  // Tema vazio ou só um link: deriva o tema do título da primeira fonte informada
+  let topic = input.topic.trim();
+  if (userSources.length && (/^https?:\/\/\S+$/i.test(topic) || topic.length < 8)) {
+    const first = (await suppliedEvidence)[0];
+    const fromUrl = (() => {
+      try {
+        return decodeURIComponent(new URL(userSources[0]).pathname.split('/').filter(Boolean).pop() ?? '').replace(/[-_]+/g, ' ').replace(/\.\w{2,5}$/, '').trim();
+      } catch {
+        return '';
+      }
+    })();
+    topic = first?.title || fromUrl || topic;
+  }
+  const query = topic.slice(0, 380);
 
   if (input.useWebSearch && settings.search_api_key) {
     const found = await searchWithTavily(settings.search_api_key, query, 6);
@@ -789,7 +876,7 @@ export async function generatePautaDraft(
   const nearby = existing.filter((pauta) => pauta.public !== false && pauta.trilha === input.trilha).slice(0, 6);
   const other = existing.filter((pauta) => pauta.public !== false && pauta.trilha !== input.trilha).slice(0, 4);
   const internal = [...nearby, ...other].map((pauta) => ({ titulo: pauta.titulo, url: `/pauta/${pauta.slug}` }));
-  const brief = JSON.stringify({ tema: input.topic, data: today, editoria: input.trilha, fontes: sourceBrief, acervo: internal });
+  const brief = JSON.stringify({ tema: topic, data: today, editoria: input.trilha, fontes: sourceBrief, acervo: internal });
   const focus = input.foco === 'discover'
     ? 'Abra pela consequência para o leitor ou por uma situação verificável. Explique o que aconteceu, quem é afetado no Brasil e o que ainda é incerto.'
     : 'Identifique a dúvida principal e responda cedo. Entregue etapas, condições e uma forma de conferir o resultado quando o tema permitir.';
@@ -802,10 +889,10 @@ FICHA: ${brief}`;
 
   let draftJson: unknown;
   try {
-    draftJson = await callProviderJson<unknown>(settings, prompt, 8192, 150000);
+    draftJson = await callProviderJson<unknown>(settings, prompt, 8192, 240000);
   } catch (e) {
     if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
-      throw new Error(`O modelo (${settings.ai_model}) demorou mais de 150s para escrever a matéria. Tente novamente ou use um modelo mais rápido em Minha IA.`);
+      throw new Error(`O modelo (${settings.ai_model}) parou de responder ou passou de 4 minutos ao escrever a matéria. Tente novamente ou use um modelo mais rápido em Minha IA.`);
     }
     throw e;
   }

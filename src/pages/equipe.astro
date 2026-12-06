@@ -1,0 +1,46 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Expediente e Equipe | OlhaPauta"
+  description="Quem edita o OlhaPauta, como falar com a redação e onde estão as políticas de correção e de uso de inteligência artificial."
+  canonicalPath="/equipe"
+>
+  <article class="mx-auto max-w-[650px] px-5 pt-14 pb-8">
+    <h1 class="text-[36px] sm:text-[44px] font-bold leading-[1.1] tracking-[-0.03em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
+      Expediente<span class="text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">.</span>
+    </h1>
+
+    <p class="mt-5 text-[19px] leading-[1.5] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)]">
+      Quem está por trás do OlhaPauta e como falar com a redação.
+    </p>
+
+    <div class="editorial-prose mt-10 text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
+      <h2>Editor e responsável</h2>
+      <p>
+        <a href="/autor/jonathas-costa" class="underline underline-offset-4 hover:opacity-75"><strong>Jonathas Costa</strong></a>, fundador e editor. Responde pela linha editorial, pela apuração e pelas correções.
+      </p>
+
+      <h2>Publicação</h2>
+      <p>
+        OlhaPauta (olhapauta.com.br), publicação digital independente em português do Brasil. Editorias: IA, Tecnologia, Segurança, Negócios e Guias.
+      </p>
+
+      <h2>Contato com a redação</h2>
+      <ul>
+        <li>E-mail: <a href="mailto:contato@olhapauta.com.br" class="underline underline-offset-4 hover:opacity-75">contato@olhapauta.com.br</a></li>
+        <li>Sugestões de pauta, correções e propostas comerciais: <a href="/contato" class="underline underline-offset-4 hover:opacity-75">página de contato</a></li>
+        <li>YouTube: <a href="https://www.youtube.com/@OlhaPauta1" rel="noopener" class="underline underline-offset-4 hover:opacity-75">@OlhaPauta1</a> | Instagram: <a href="https://www.instagram.com/olhapauta/" rel="noopener" class="underline underline-offset-4 hover:opacity-75">@olhapauta</a></li>
+      </ul>
+
+      <h2>Políticas</h2>
+      <ul>
+        <li><a href="/politica-editorial#correcoes" class="underline underline-offset-4 hover:opacity-75">Política de correções</a></li>
+        <li><a href="/politica-editorial#uso-de-ia" class="underline underline-offset-4 hover:opacity-75">Uso de inteligência artificial</a></li>
+        <li><a href="/politica-editorial" class="underline underline-offset-4 hover:opacity-75">Política editorial completa</a></li>
+        <li><a href="/politica-de-privacidade" class="underline underline-offset-4 hover:opacity-75">Política de privacidade</a></li>
+      </ul>
+    </div>
+  </article>
+</BaseLayout>

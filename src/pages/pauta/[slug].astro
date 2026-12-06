@@ -120,7 +120,7 @@ const authorUrl = `${SITE_URL}/autor/${authorSlug}`;
 
 const graph: Record<string, unknown>[] = [
   {
-    '@type': 'Article',
+    '@type': pauta.trilha === 'guias' ? 'Article' : 'NewsArticle',
     '@id': `${pageUrl}#article`,
     isPartOf: { '@id': 'https://olhapauta.com.br/#website' },
     wordCount: totalWords,
@@ -153,10 +153,13 @@ const graph: Record<string, unknown>[] = [
       ...(AUTHOR_PROFILES[authorSlug]?.length ? { sameAs: AUTHOR_PROFILES[authorSlug] } : {}),
     },
     publisher: {
-      '@type': 'Organization',
+      '@type': ['Organization', 'NewsMediaOrganization'],
       '@id': 'https://olhapauta.com.br/#organization',
       name: 'OlhaPauta',
       url: 'https://olhapauta.com.br',
+      masthead: 'https://olhapauta.com.br/equipe',
+      ethicsPolicy: 'https://olhapauta.com.br/politica-editorial',
+      correctionsPolicy: 'https://olhapauta.com.br/politica-editorial#correcoes',
       logo: {
         '@type': 'ImageObject',
         url: 'https://olhapauta.com.br/images/logo-olhapauta.webp',

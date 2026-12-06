@@ -3,7 +3,7 @@ import '../styles/global.css';
 
 interface Props {
   title: string;
-  activeNav?: 'pautas' | 'editor' | 'configuracoes' | 'integracoes';
+  activeNav?: 'pautas' | 'editor' | 'programacao' | 'configuracoes' | 'integracoes';
   hideNav?: boolean;
 }
 
@@ -59,6 +59,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                 }`}
               >
                 + Nova Pauta
+              </a>
+              <a
+                href="/admin/programacao"
+                data-astro-prefetch="hover"
+                class={`admin-nav-link rounded-full px-3 py-1.5 transition-colors ${
+                  activeNav === 'programacao' ? 'bg-black text-white' : 'text-black/65 hover:text-black hover:bg-black/5'
+                }`}
+              >
+                Programação
               </a>
               <a
                 href="/admin/configuracoes"

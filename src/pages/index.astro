@@ -27,11 +27,18 @@ const homeJsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     {
-      '@type': 'Organization',
+      '@type': ['Organization', 'NewsMediaOrganization'],
       '@id': 'https://olhapauta.com.br/#organization',
       name: 'OlhaPauta',
       url: 'https://olhapauta.com.br',
       email: 'contato@olhapauta.com.br',
+      founder: { '@type': 'Person', name: 'Jonathas Costa', url: 'https://olhapauta.com.br/autor/jonathas-costa' },
+      masthead: 'https://olhapauta.com.br/equipe',
+      ethicsPolicy: 'https://olhapauta.com.br/politica-editorial',
+      correctionsPolicy: 'https://olhapauta.com.br/politica-editorial#correcoes',
+      actionableFeedbackPolicy: 'https://olhapauta.com.br/contato',
+      publishingPrinciples: 'https://olhapauta.com.br/politica-editorial',
+
       ...(SOCIAL_PROFILES.length ? { sameAs: SOCIAL_PROFILES } : {}),
       logo: {
         '@type': 'ImageObject',

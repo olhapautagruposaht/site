@@ -118,7 +118,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
           id="ai-topic"
           type="text"
           maxlength="800"
-          placeholder="Sobre o que é a pauta? Ex.: novo recurso de IA do WhatsApp"
+          placeholder="Tema ou link da notícia. Ex.: novo recurso de IA do WhatsApp"
           class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-4 py-3 text-sm focus:border-black focus:bg-white focus:outline-none"
         />
       </div>
@@ -144,7 +144,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     </div>
 
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-black/60">
-      <span>Sem ideia? Deixe o tema em branco ou</span>
+      <span>Pode colar só um link de notícia. Sem ideia? Deixe em branco ou</span>
       <button
         id="btn-discover-trends"
         type="button"
@@ -2119,12 +2119,21 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
 
     // 1-Click BYOK AI generation (from free topic input)
     $('btn-run-ai').addEventListener('click', async () => {
-      const topic = $('ai-topic').value.trim();
+      let topic = $('ai-topic').value.trim();
+      const sourceUrls = $('ai-sources').value.split(',').map((u) => u.trim()).filter(Boolean);
+      // Links colados no campo de tema viram referências; o servidor deriva o tema do título da página
+      const urlsInTopic = topic.match(/https?:\/\/[^\s,]+/g) || [];
+      if (urlsInTopic.length) {
+        for (const u of urlsInTopic) if (!sourceUrls.includes(u)) sourceUrls.unshift(u);
+        topic = topic.replace(/https?:\/\/[^\s,]+/g, '').replace(/\s+/g, ' ').trim() || urlsInTopic[0];
+      } else if (!topic && sourceUrls.length) {
+        topic = sourceUrls[0];
+      }
       runFullGeneration({
         topic,
         trilha: $('f-trilha').value,
         foco: $('ai-foco').value,
-        sourceUrls: $('ai-sources').value.split(',').map((u) => u.trim()).filter(Boolean),
+        sourceUrls,
       });
     });
 

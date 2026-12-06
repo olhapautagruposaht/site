@@ -30,6 +30,7 @@ export const GET: APIRoute = async () => {
       changefreq: 'weekly',
     })),
     { loc: `${base}/sobre`, priority: '0.5', changefreq: 'monthly' },
+    { loc: `${base}/equipe`, priority: '0.5', changefreq: 'monthly' },
     { loc: `${base}/politica-editorial`, priority: '0.5', changefreq: 'monthly' },
     { loc: `${base}/politica-de-privacidade`, priority: '0.4', changefreq: 'monthly' },
     { loc: `${base}/termos-e-direitos-autorais`, priority: '0.4', changefreq: 'monthly' },

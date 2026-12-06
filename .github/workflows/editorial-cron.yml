@@ -8,11 +8,13 @@ on:
     - cron: '35 21 * * *'
     # Watchdog de tendências a cada 30 minutos
     - cron: '*/30 * * * *'
+    # Piloto automático (programação diária de pautas), verificação a cada 20 minutos
+    - cron: '*/20 * * * *'
   workflow_dispatch:
 
 jobs:
   ping-indexnow:
-    if: ${{ github.event.schedule != '*/30 * * * *' }}
+    if: ${{ github.event.schedule != '*/30 * * * *' && github.event.schedule != '*/20 * * * *' }}
     runs-on: ubuntu-latest
     steps:
       - name: Notify IndexNow for newly live scheduled pautas
@@ -32,3 +34,14 @@ jobs:
           curl -fsS -X POST "https://olhapauta.com.br/api/cron/trends" \
             -H "Authorization: Bearer ${{ secrets.ADMIN_API_KEY }}" \
             -H "Content-Type: application/json"
+
+  autopilot:
+    if: ${{ github.event.schedule == '*/20 * * * *' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Produce scheduled pautas (only does work when a configured time is due)
+        if: ${{ secrets.ADMIN_API_KEY != '' }}
+        run: |
+          curl -sS --max-time 600 -X POST "https://olhapauta.com.br/api/cron/autopilot" \
+            -H "Authorization: Bearer ${{ secrets.ADMIN_API_KEY }}" \
+            -H "Content-Type: application/json" || true

@@ -69,7 +69,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       titulo: titulo || customPrompt,
       trilha,
       customPrompt: customPrompt || undefined,
-      preferDiscoverSize: body?.discover_cover === true,
+      preferDiscoverSize: true, // toda capa nasce em 16:9 para o Google Discover
     });
     const mime = detectImageMimeFromMagicBytes(generated.bytes);
     if (!mime || generated.bytes.byteLength > 10 * 1024 * 1024) {

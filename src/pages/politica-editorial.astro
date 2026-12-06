@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 <BaseLayout
   title="Política Editorial | OlhaPauta"
-  description="Como apuramos, produzimos, revisamos e atualizamos o conteúdo sobre Inteligência Artificial no OlhaPauta."
+  description="Como o OlhaPauta escolhe pautas, apura, usa inteligência artificial, revisa, atualiza e corrige o que publica."
   canonicalPath="/politica-editorial"
 >
   <article class="mx-auto max-w-[650px] px-5 pt-14 pb-8">
@@ -13,28 +13,38 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </h1>
 
     <p class="mt-5 text-[19px] leading-[1.5] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)]">
-      Transparência sobre nossos critérios de apuração, uso responsável de Inteligência Artificial e compromisso com a precisão.
+      Como escolhemos, apuramos, revisamos, atualizamos e corrigimos o que publicamos sobre IA, tecnologia, segurança, negócios e guias práticos.
     </p>
 
     <div class="editorial-prose mt-10 text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-      <h2>1. Independência e critério editorial</h2>
+      <h2 id="independencia">1. Independência e critério editorial</h2>
       <p>
-        As pautas publicadas no OlhaPauta são escolhidas com base em relevância técnica, utilidade prática e impacto para leitores interessados em Inteligência Artificial. Conteúdos patrocinados ou parcerias comerciais, quando existirem, são sempre identificados de forma explícita.
+        Escolhemos as pautas pela relevância para o leitor brasileiro: o que mudou, quem é afetado e o que a pessoa pode fazer a partir disso. Publicidade não influencia o que cobrimos nem como cobrimos. Conteúdo patrocinado ou parceria comercial, quando existir, é identificado de forma explícita no próprio texto.
       </p>
 
-      <h2>2. Uso transparente de Inteligência Artificial</h2>
+      <h2 id="fontes">2. Fontes e apuração</h2>
       <p>
-        Como uma publicação especializada em IA, utilizamos ferramentas de inteligência artificial como apoio na pesquisa, organização de referências, checagem estrutural e síntese de dados. Todo conteúdo publicado passa por critério editorial, verificação de fontes primárias e validação de clareza antes de ir ao ar.
+        Cada pauta parte de um fato recente e documentável. Damos preferência a fontes primárias (comunicados oficiais, documentação, relatórios, decisões e dados públicos) e linkamos as referências junto às afirmações. Números, percentuais, preços e prazos só entram no texto quando constam em uma das fontes consultadas. Quando não conseguimos confirmar algo, dizemos que não foi confirmado ou deixamos de publicar.
       </p>
 
-      <h2>3. Fontes, datas e atualizações</h2>
+      <h2 id="uso-de-ia">3. Uso de inteligência artificial</h2>
       <p>
-        O setor de Inteligência Artificial evolui rapidamente. Por isso, exibimos claramente a data de publicação e atualização de cada pauta. Sempre que um modelo, API ou dado relevante muda, revisamos o conteúdo para manter a precisão histórica e técnica.
+        Usamos ferramentas de IA para levantar tendências, organizar referências, redigir rascunhos e sugerir capas. A IA não é fonte: nenhuma informação vai ao ar só porque um modelo a afirmou. Antes da publicação, o texto passa por verificações automáticas (leitura das fontes, termos e números, promessa do título, títulos parecidos já publicados e qualidade da capa) e por revisão editorial. Imagens geradas por IA ou de uso livre são indicadas com crédito na própria pauta.
       </p>
 
-      <h2>4. Política de correções</h2>
+      <h2 id="atualizacoes">4. Datas e atualizações</h2>
       <p>
-        Caso identifique qualquer imprecisão técnica, dado desatualizado ou erro factual, entre em contato pela nossa página de <a href="/contato" class="underline underline-offset-4 hover:opacity-75">Contato</a>. Correções relevantes são aplicadas com agilidade e transparência.
+        Toda pauta mostra a data de publicação e a de atualização. Quando um dado, preço, recurso ou recomendação muda, revisamos o texto e atualizamos a data. Atualizações relevantes ficam registradas no corpo da pauta.
+      </p>
+
+      <h2 id="correcoes">5. Política de correções</h2>
+      <p>
+        Errar acontece, e corrigir faz parte do trabalho. Se você encontrar um erro factual, dado desatualizado ou link quebrado, escreva para <a href="mailto:contato@olhapauta.com.br" class="underline underline-offset-4 hover:opacity-75">contato@olhapauta.com.br</a> ou use a página de <a href="/contato" class="underline underline-offset-4 hover:opacity-75">Contato</a>, indicando a pauta e o trecho. Respondemos em até 2 dias úteis. Erros confirmados são corrigidos no texto, com a data de atualização alterada e, quando a correção mudar o sentido da informação, com uma nota explicando o que foi alterado.
+      </p>
+
+      <h2 id="responsaveis">6. Quem responde pelo conteúdo</h2>
+      <p>
+        A responsabilidade editorial é do editor, Jonathas Costa. Veja o <a href="/equipe" class="underline underline-offset-4 hover:opacity-75">expediente</a> para conhecer a equipe e os canais de contato.
       </p>
     </div>
   </article>

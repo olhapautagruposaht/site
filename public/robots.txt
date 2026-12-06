@@ -90,3 +90,4 @@ Disallow: /admin
 Disallow: /api/
 
 Sitemap: https://olhapauta.com.br/sitemap.xml
+Sitemap: https://olhapauta.com.br/news-sitemap.xml
