@@ -1907,7 +1907,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       const usedSet = new Set(Array.isArray(cache.usedIndexes) ? cache.usedIndexes : []);
       const statusMap = cache.statusByIndex || {};
 
-      $('trends-label').textContent = `${cache.items.length} sugestões para hoje (${cache.webSearchUsed || 'cache'})`;
+      $('trends-label').textContent = `${cache.items.length} sugestões com fonte para hoje (${cache.webSearchUsed || 'cache'})`;
       list.innerHTML = cache.items
         .map((item, idx) => {
           const isUsed = usedSet.has(idx);
@@ -1926,6 +1926,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
               <p class="mt-1.5 text-xs font-bold leading-snug text-[#1D1D1F]">${escHtml(item.titulo)}</p>
               <p class="mt-1 text-[11px] leading-relaxed text-black/65">${escHtml(item.angulo)}</p>
               <p class="mt-1 text-[10px] text-black/45">${escHtml(item.motivo)}</p>
+              ${(item.source_urls || []).length ? `<p class="mt-1 text-[10px] text-black/45">Fontes: ${(item.source_urls || []).slice(0, 3).map((u) => { let h = u; try { h = new URL(u).hostname.replace('www.', ''); } catch {} return `<a href="${escHtml(u)}" target="_blank" rel="noopener noreferrer" class="underline">${escHtml(h)}</a>`; }).join(', ')}</p>` : ''}
             </div>
             ${cache.savedIdByIndex?.[String(idx)] ? `<a href="/admin/editor?id=${encodeURIComponent(cache.savedIdByIndex[String(idx)])}" class="block w-full rounded-xl border ${customStatus.includes('pendênc') ? 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200' : 'border-black/15 bg-white text-[#1D1D1F] hover:bg-black/5'} px-3 py-2 text-center text-xs font-semibold">${customStatus.includes('pendênc') ? 'Abrir e resolver pendências →' : 'Abrir pauta →'}</a>` : ''}
             <button
@@ -2092,7 +2093,10 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Erro ao buscar tendências.');
         const items = data.suggestions || [];
-        if (items.length === 0) throw new Error('Nenhuma sugestão retornada. Tente novamente.');
+        if (items.length === 0) {
+          const why = (data.skipped || []).slice(0, 3).map((x) => `${x.titulo} (${x.motivo})`).join('; ');
+          throw new Error(`Nenhuma sugestão nova com fonte hoje.${why ? ` Descartadas: ${why}.` : ''} Informe um tema ou tente de novo mais tarde.`);
+        }
 
         const freshCache = {
           dateKey: getTodayBrtKey(),
@@ -2340,6 +2344,17 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     refreshAiOptionsSummary();
     $('ai-topic').addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !$('btn-run-ai').disabled) $('btn-run-ai').click();
+    });
+  </script>
+  <script is:inline>
+    // Atalho do watchdog: /admin/editor?tema=...&fonte=https://... preenche a produção em 1 clique
+    window.addEventListener('load', () => {
+      const params = new URLSearchParams(location.search);
+      const tema = params.get('tema');
+      const fonte = params.get('fonte');
+      if (tema && document.getElementById('ai-topic')) document.getElementById('ai-topic').value = tema.slice(0, 380);
+      if (fonte && /^https:\/\//.test(fonte) && document.getElementById('ai-sources')) document.getElementById('ai-sources').value = fonte;
+      if (tema) document.getElementById('ai-topic')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   </script>
 </AdminLayout>

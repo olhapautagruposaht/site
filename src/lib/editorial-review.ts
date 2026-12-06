@@ -60,6 +60,37 @@ export function findSimilarTitle<T extends { titulo: string }>(title: string, ex
   });
 }
 
+const TOPIC_STOP = new Set([
+  'para', 'voce', 'como', 'mais', 'agora', 'sobre', 'pode', 'esta', 'este', 'isso', 'hoje', 'muda', 'veja', 'tudo', 'usam',
+  'usar', 'seus', 'suas', 'depois', 'antes', 'novo', 'nova', 'novos', 'novas', 'ganham', 'chega', 'leva', 'faz', 'cresce',
+  'sem', 'com', 'que', 'uma', 'por', 'dos', 'das', 'nos', 'nas', 'segundos', 'trabalho', 'trabalhar', 'melhor', 'comprar',
+  'nao', 'ate', 'sao', 'ser', 'tem', 'foi', 'vai', 'sua', 'seu', 'ele', 'ela', 'mas', 'uns', 'ano', 'dia', 'dias', 'mes',
+  'lista', 'comentada', 'opcoes', 'custo',
+]);
+// Raiz de 4 letras: junta gratis/gratuita, clonada/clonar, negocios/negocio, ferramenta/ferramentas.
+const topicStems = (value: string) => new Set(
+  normalize(value).normalize('NFD').replace(/\p{Diacritic}/gu, '')
+    .split(/[^a-z0-9]+/).filter((word) => word.length >= 3 && !/^\d+$/.test(word) && !TOPIC_STOP.has(word)).map((word) => word.slice(0, 4))
+);
+
+/** Mais amplo que findSimilarTitle: pega o mesmo assunto contado com outras palavras (usa tema + tags). */
+export function findSimilarTopic<T extends { titulo: string; tags?: string[] }>(
+  title: string, existing: T[], extra = ''
+): T | undefined {
+  const tokens = topicStems(title);
+  const extended = topicStems(`${title} ${extra}`);
+  return existing.find((item) => {
+    const own = topicStems(item.titulo);
+    const withTags = topicStems(`${item.titulo} ${(item.tags ?? []).join(' ')}`);
+    const sharedTitle = [...tokens].filter((word) => own.has(word)).length;
+    const sharedWide = [...extended].filter((word) => withTags.has(word)).length;
+    return (sharedTitle >= 3 && sharedTitle / Math.min(tokens.size, own.size) >= 0.4) ||
+      (sharedTitle >= 2 && sharedTitle / Math.min(tokens.size, own.size) >= 0.66) ||
+      (sharedTitle >= 2 && sharedWide >= 4) ||
+      (sharedWide >= 5 && sharedWide / Math.min(extended.size, withTags.size) >= 0.4);
+  });
+}
+
 export function editorialText(draft: Partial<PautaPayload>) {
   return {
     trilha: draft.trilha,

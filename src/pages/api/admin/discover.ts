@@ -6,6 +6,7 @@ import {
 } from '../../../lib/admin-auth';
 import { discoverTrendingTopics, type AiSettings } from '../../../lib/ai-generator';
 import type { TrilhaSlug } from '../../../data/pautas';
+import { topSignals } from '../../../lib/trends';
 
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const auth = await isAdminAuthenticated(request, cookies, locals);
@@ -44,12 +45,36 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     const body = await request.json().catch(() => ({}));
     const trilha = (body?.trilha || 'all') as TrilhaSlug | 'all';
 
-    const { suggestions, webSearchUsed } = await discoverTrendingTopics(
+    // O acervo evita sugerir de novo o que já foi publicado ou está em produção.
+    const { data: archiveRows } = await client
+      .from('pautas')
+      .select('titulo, tags, status')
+      .in('status', ['published', 'review', 'draft'])
+      .order('created_at', { ascending: false })
+      .limit(120);
+    const archive = (archiveRows ?? []).map((row) => ({
+      titulo: row.titulo as string,
+      tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+      status: row.status as string,
+    }));
+
+    // Sinais do watchdog das últimas 24h (a tabela pode ainda não existir: segue sem eles)
+    let signals: Awaited<ReturnType<typeof topSignals>> = [];
+    try {
+      signals = await topSignals(client, 24, 15);
+      if (trilha !== 'all') signals = signals.filter((sig) => sig.trilha === trilha);
+    } catch {
+      signals = [];
+    }
+
+    const { suggestions, webSearchUsed, skipped } = await discoverTrendingTopics(
       settings as AiSettings,
-      trilha
+      trilha,
+      archive,
+      signals
     );
 
-    return new Response(JSON.stringify({ ok: true, suggestions, webSearchUsed }), {
+    return new Response(JSON.stringify({ ok: true, suggestions, webSearchUsed, skipped }), {
       status: 200,
       headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
     });

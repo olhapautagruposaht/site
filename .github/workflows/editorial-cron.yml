@@ -6,15 +6,29 @@ on:
     - cron: '5 11 * * *'
     - cron: '35 15 * * *'
     - cron: '35 21 * * *'
+    # Watchdog de tendências a cada 30 minutos
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:
   ping-indexnow:
+    if: ${{ github.event.schedule != '*/30 * * * *' }}
     runs-on: ubuntu-latest
     steps:
       - name: Notify IndexNow for newly live scheduled pautas
         if: ${{ secrets.ADMIN_API_KEY != '' }}
         run: |
           curl -fsS -X POST "https://olhapauta.com.br/api/cron/publish-ping" \
+            -H "Authorization: Bearer ${{ secrets.ADMIN_API_KEY }}" \
+            -H "Content-Type: application/json"
+
+  trend-watch:
+    if: ${{ github.event.schedule == '*/30 * * * *' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect trend signals (Google Trends, Google News, Wikipedia, Hacker News, YouTube)
+        if: ${{ secrets.ADMIN_API_KEY != '' }}
+        run: |
+          curl -fsS -X POST "https://olhapauta.com.br/api/cron/trends" \
             -H "Authorization: Bearer ${{ secrets.ADMIN_API_KEY }}" \
             -H "Content-Type: application/json"

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { stockQueries, stockScore } from '../../../lib/cover-direction';
 import { storeImage } from '../../../lib/image-variants';
 import {
   NOINDEX_HEADERS,
@@ -160,7 +161,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     // Mode 1: Prefer Pexels API (high-craft free editorial landscape photography) if configured, else Wikimedia Commons
     const titulo = String(body?.titulo || '').trim();
     const trilha = String(body?.trilha || 'ia').trim();
-    const queries = buildSearchTerms(titulo, trilha, body?.query);
+    const queries = body?.query?.trim() ? buildSearchTerms(titulo, trilha, body.query) : stockQueries(titulo, trilha);
 
     const { client } = getServiceSupabase(locals);
     let pexelsKey = '';
@@ -210,6 +211,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
               return false;
             }
           })
+          .sort((a, b) => stockScore(b.tags || '') - stockScore(a.tags || ''))
           .slice(0, 6)
           .map((h) => {
             const shortTags = (h.tags || '')
@@ -263,6 +265,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         };
         const results = (pxData.photos || [])
           .filter((p) => p.width >= 1200 && p.width > p.height)
+          .sort((a, b) => stockScore(b.alt || '') - stockScore(a.alt || ''))
           .slice(0, 6)
           .map((p) => ({
             title: p.alt || titulo || q,

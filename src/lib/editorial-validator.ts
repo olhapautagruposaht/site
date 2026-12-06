@@ -186,6 +186,21 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
     detail: `${tldrCount} de 3 pontos preenchidos.`,
   });
 
+  // 8. Links internos (retenção e autoridade tópica). O publicar completa sozinho; aqui só avisamos.
+  const bodyText = (p.conteudo || []).flatMap((sec) => [
+    ...(sec.paragraphs || []), ...(sec.bullets || []),
+    ...(sec.subsections || []).flatMap((sub) => sub.paragraphs || []),
+  ]).join('\n');
+  const internalCount = new Set(bodyText.match(/\]\(\/pauta\/[a-z0-9-]+\)/g) || []).size;
+  checks.push({
+    id: 'internal-links',
+    label: 'Links internos (2 ou mais)',
+    status: internalCount >= 2 ? 'pass' : 'warn',
+    detail: internalCount >= 2
+      ? `${internalCount} links para outras pautas.`
+      : `${internalCount} link(s). Ao publicar, o OlhaPauta completa até 2 automaticamente.`,
+  });
+
   const passed = checks.filter((c) => c.status === 'pass').length;
   const warned = checks.filter((c) => c.status === 'warn').length;
   const score = Math.round(((passed + warned * 0.5) / checks.length) * 100);

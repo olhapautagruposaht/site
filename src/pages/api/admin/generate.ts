@@ -63,7 +63,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
     const { data: publishedRows, error: archiveError } = await client
       .from('pautas')
-      .select('titulo, slug, trilha, published_at')
+      .select('titulo, slug, trilha, tags, published_at')
       .eq('status', 'published')
       .order('published_at', { ascending: false })
       .limit(100);
@@ -72,6 +72,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       titulo: r.titulo,
       slug: r.slug,
       trilha: r.trilha,
+      tags: Array.isArray(r.tags) ? r.tags : [],
       public: Boolean(r.published_at && Date.parse(r.published_at) <= Date.now()),
     }));
 

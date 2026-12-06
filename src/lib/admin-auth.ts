@@ -43,6 +43,28 @@ export function getAdminApiKey(locals: unknown): string | undefined {
   return getRuntimeEnv(locals, 'ADMIN_API_KEY');
 }
 
+/**
+ * Chaves de API por bot. ADMIN_API_KEYS = {"grok":"...","cockpit":"...","n8n":"..."} (JSON, secret do Worker).
+ * ADMIN_API_KEY (legado) continua valendo com o nome "api". Cada chave identifica quem enviou a pauta (coluna origem).
+ */
+export function getBotApiKeys(locals: unknown): Record<string, string> {
+  const keys: Record<string, string> = {};
+  const legacy = getAdminApiKey(locals);
+  if (legacy) keys.api = legacy;
+  const raw = getRuntimeEnv(locals, 'ADMIN_API_KEYS');
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const [name, key] of Object.entries(parsed)) {
+        if (typeof key === 'string' && key.length >= 24 && /^[a-z0-9_-]{2,32}$/i.test(name)) keys[name.toLowerCase()] = key;
+      }
+    } catch {
+      // JSON inválido: ignora e mantém só a chave legada
+    }
+  }
+  return keys;
+}
+
 export async function createSessionToken(secret: string): Promise<string> {
   const iat = Date.now();
   const exp = iat + SESSION_TTL_MS;
@@ -80,13 +102,12 @@ export async function isAdminAuthenticated(
   request: Request,
   cookies: AstroCookies,
   locals: unknown
-): Promise<{ ok: boolean; via?: 'cookie' | 'api_key'; error?: string }> {
+): Promise<{ ok: boolean; via?: 'cookie' | 'api_key'; bot?: string; error?: string }> {
   const authHeader = request.headers.get('authorization') || '';
   if (authHeader.toLowerCase().startsWith('bearer ')) {
-    const apiKey = getAdminApiKey(locals);
     const provided = authHeader.slice(7).trim();
-    if (apiKey && timingSafeEqual(provided, apiKey)) {
-      return { ok: true, via: 'api_key' };
+    for (const [bot, key] of Object.entries(getBotApiKeys(locals))) {
+      if (key && timingSafeEqual(provided, key)) return { ok: true, via: 'api_key', bot };
     }
     return { ok: false, error: 'Bearer token inválido.' };
   }

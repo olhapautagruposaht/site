@@ -130,6 +130,72 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
     </div>
   </section>
 
+  <!-- Watchdog: o que está em alta agora no eixo do OlhaPauta -->
+  <section class="mt-4 rounded-3xl border border-black/10 bg-white p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="text-sm font-bold text-[#1D1D1F]">Em alta agora <span class="text-[#D92B2B]">●</span></p>
+        <p class="mt-1 text-xs text-black/60">Google Trends, Google Notícias, Wikipedia, Hacker News e YouTube, filtrados pelas editorias e sem o que já foi publicado. Atualiza a cada 30 minutos.</p>
+      </div>
+      <button id="trends-refresh-btn" type="button" class="rounded-full border border-black/15 px-4 py-2 text-xs font-semibold text-[#1D1D1F] hover:bg-black/5 disabled:opacity-50 cursor-pointer">
+        Atualizar agora
+      </button>
+    </div>
+    <ol id="trends-watch-list" class="mt-3 space-y-2 text-xs text-black/75"><li class="text-black/45">Carregando...</li></ol>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const list = document.getElementById('trends-watch-list');
+      const btn = document.getElementById('trends-refresh-btn');
+      if (!list || !btn) return;
+      const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const LABEL = { 'google-trends': 'Trends', 'google-news': 'Notícias', wikipedia: 'Wikipedia', hackernews: 'Hacker News', youtube: 'YouTube' };
+      const render = (signals) => {
+        if (!signals.length) { list.innerHTML = '<li class="text-black/45">Nada forte no eixo editorial agora. O watchdog roda a cada 30 minutos.</li>'; return; }
+        list.innerHTML = signals.map((s) => {
+          const tema = encodeURIComponent(s.title);
+          const fonte = s.url && s.url.startsWith('https://') ? `&fonte=${encodeURIComponent(s.url)}` : '';
+          const hot = s.score >= 3 ? 'bg-[#D92B2B] text-white' : s.score >= 2 ? 'bg-amber-100 text-amber-900' : 'bg-black/5 text-black/60';
+          return `<li class="flex flex-wrap items-center gap-2 rounded-2xl border border-black/5 px-3 py-2">
+            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${hot}">${esc(s.score)}</span>
+            <span class="rounded-full bg-black/5 px-2 py-0.5 text-[10px] font-semibold uppercase">${esc(s.trilha || 'geral')}</span>
+            <span class="min-w-0 flex-1 font-semibold text-[#1D1D1F]">${esc(s.title)}</span>
+            <span class="text-[10px] text-black/45">${(s.sources || [s.source]).map((x) => LABEL[x] || x).join(' + ')}</span>
+            ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="underline">fonte</a>` : ''}
+            <a href="/admin/editor?tema=${tema}${fonte}" class="rounded-full bg-[#1D1D1F] px-3 py-1 text-[11px] font-semibold text-white">Criar pauta</a>
+          </li>`;
+        }).join('');
+      };
+      const load = async () => {
+        try {
+          const res = await fetch('/api/admin/trends?hours=24&limit=12');
+          const d = await res.json();
+          if (!res.ok || !d.ok) throw new Error(d.error || 'Falha');
+          render(d.signals || []);
+        } catch (err) {
+          list.innerHTML = `<li class="text-black/45">Watchdog indisponível: ${esc(err.message)}. Rode a migration 006 no Supabase.</li>`;
+        }
+      };
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Coletando...';
+        try {
+          const res = await fetch('/api/cron/trends', { method: 'POST' });
+          const d = await res.json();
+          if (!res.ok || !d.ok) throw new Error(d.error || 'Falha');
+          await load();
+        } catch (err) {
+          list.innerHTML = `<li class="text-red-700">Erro: ${esc(err.message)}</li>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Atualizar agora';
+        }
+      });
+      load();
+    })();
+  </script>
+
   <!-- Manutenção: imagens das pautas publicadas para WebP 16:9 -->
   <section class="mt-4 rounded-3xl border border-black/10 bg-white p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -142,6 +208,16 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
       </button>
     </div>
     <ul id="optimize-images-log" class="mt-3 space-y-1 text-xs text-black/70"></ul>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-black/10 pt-4">
+      <div>
+        <p class="text-sm font-bold text-[#1D1D1F]">Linkagem interna das pautas publicadas</p>
+        <p class="mt-1 text-xs text-black/60">Garante 2 ou mais links internos em cada pauta e remove links para pautas que não existem mais. Novas pautas já saem linkadas sozinhas.</p>
+      </div>
+      <button id="auto-link-btn" type="button" class="rounded-full bg-[#1D1D1F] px-4 py-2 text-xs font-semibold text-white hover:opacity-85 disabled:opacity-50 cursor-pointer">
+        Auto-linkar pautas
+      </button>
+    </div>
+    <p id="auto-link-log" class="mt-2 text-xs text-black/70"></p>
   </section>
 
   <script is:inline>
@@ -177,6 +253,30 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
           line('Concluído. Abra as pautas para conferir as capas novas.');
         } catch (err) {
           line(`Erro: ${err.message}`);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    })();
+  </script>
+
+  <script is:inline>
+    (() => {
+      const btn = document.getElementById('auto-link-btn');
+      const out = document.getElementById('auto-link-log');
+      if (!btn || !out) return;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        out.textContent = 'Linkando...';
+        try {
+          const res = await fetch('/api/admin/auto-link', { method: 'POST' });
+          const d = await res.json();
+          if (!res.ok || !d.ok) throw new Error(d.error || 'Falha.');
+          out.textContent = d.changed.length
+            ? `${d.changed.length} de ${d.checked} pautas atualizadas: ` + d.changed.map((c) => `${c.slug} (+${c.added}${c.removed ? ', -' + c.removed : ''})`).join('; ')
+            : `Nenhuma mudança: as ${d.checked} pautas já têm links internos válidos.`;
+        } catch (err) {
+          out.textContent = `Erro: ${err.message}`;
         } finally {
           btn.disabled = false;
         }

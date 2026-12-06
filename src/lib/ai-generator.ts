@@ -2,7 +2,9 @@ import { env as cfEnv } from 'cloudflare:workers';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import * as v from 'valibot';
-import { draftSchema, ensureOpening, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
+import { autoLinkInternal } from './auto-links';
+import { COVER_BRIEF_PT, coverPrompt } from './cover-direction';
+import { draftSchema, ensureOpening, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
 import type { PautaPayload } from './editorial-validator';
 import type { TrilhaSlug } from '../data/pautas';
 import {
@@ -75,7 +77,7 @@ REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
    - FAQs: inclua só dúvidas úteis ainda não respondidas no corpo. Use [] quando não acrescentarem valor.
    - Antes de retornar, confira se título, subtítulo, resumo e abertura entregam a mesma promessa e se a evidência permite cada afirmação. Retire afirmações que não consegue sustentar.
    - Tags: 4 tags curtas em CAIXA ALTA.
-   - imagem_alt: Descrição acessível em pt-BR da imagem de capa 16:9 ideal para esta pauta.
+   - imagem_alt: Descrição acessível em pt-BR da capa ideal, que também orienta a geração da imagem. ${COVER_BRIEF_PT} Descreva a cena concreta: quem aparece, o que faz, onde está e a emoção.
 
 RETORNE APENAS UM OBJETO JSON VÁLIDO (sem markdown, sem \`\`\`json) neste formato exato:
 {
@@ -145,7 +147,8 @@ async function searchWithTavily(
   apiKey: string,
   query: string,
   maxResults = 5,
-  snippetChars = 800
+  snippetChars = 800,
+  recentDays?: number
 ): Promise<{ context: string; urls: string[] }> {
   try {
     const res = await fetch('https://api.tavily.com/search', {
@@ -158,6 +161,7 @@ async function searchWithTavily(
         search_depth: 'basic',
         max_results: maxResults,
         include_answer: true,
+        ...(recentDays ? { topic: 'news', days: recentDays } : {}),
       }),
     });
     if (!res.ok) return { context: '', urls: [] };
@@ -546,8 +550,10 @@ export interface TrendingSuggestion {
 
 export async function discoverTrendingTopics(
   settings: AiSettings,
-  trilhaFilter: TrilhaSlug | 'all' = 'all'
-): Promise<{ suggestions: TrendingSuggestion[]; webSearchUsed: string }> {
+  trilhaFilter: TrilhaSlug | 'all' = 'all',
+  archive: { titulo: string; tags?: string[]; status?: string }[] = [],
+  signals: { title: string; url?: string | null; trilha?: string | null; score: number; sources?: string[]; meta?: unknown }[] = []
+): Promise<{ suggestions: TrendingSuggestion[]; webSearchUsed: string; skipped: { titulo: string; motivo: string }[] }> {
   const today = new Date().toISOString().slice(0, 10);
   const trilhaHint =
     trilhaFilter === 'all'
@@ -557,41 +563,69 @@ export async function discoverTrendingTopics(
   let tavilyContext = '';
   let tavilyUrls: string[] = [];
   let webSearchUsed = 'none';
+  const QUERIES: Record<TrilhaSlug, string[]> = {
+    ia: [
+      'lançamento novo modelo de IA ChatGPT Gemini Claude Grok anúncio esta semana',
+      'OpenAI Google Anthropic Meta novidade produto recurso IA anunciado',
+    ],
+    tecnologia: [
+      'Apple Google Samsung Microsoft anuncia novo recurso celular sistema atualização Brasil',
+      'lançamento smartphone chip hardware novidade tecnologia esta semana',
+    ],
+    seguranca: [
+      'golpe vazamento de dados falha de segurança alerta Brasil Polícia Federal ANPD Procon esta semana',
+      'ataque hacker vulnerabilidade WhatsApp Pix banco golpe com inteligência artificial alerta',
+    ],
+    negocios: [
+      'empresas adotam inteligência artificial mercado SaaS startups investimento Brasil esta semana',
+      'pesquisa Sebrae Fiesp mercado de trabalho IA automação empresas Brasil',
+    ],
+    guias: [
+      'tutorial como usar nova ferramenta de IA grátis recurso novo lançado',
+      'comparativo ferramentas de IA planos preços limites gratuito',
+    ],
+  };
   if (settings.search_api_key && settings.ai_provider !== 'gemini') {
-    // 3 parallel compact broad-appeal searches so the 5 cards cover high-volume Discover + high-RPM Search
-    const [q1, q2, q3] = await Promise.all([
-      searchWithTavily(
-        settings.search_api_key,
-        `novidades inteligência artificial ChatGPT Gemini Claude OpenAI Apple Google ${today} Brasil`,
-        3,
-        320
-      ),
-      searchWithTavily(
-        settings.search_api_key,
-        `WhatsApp Android iPhone golpe IA deepfake celular Brasil novidade ${today}`,
-        3,
-        320
-      ),
-      searchWithTavily(
-        settings.search_api_key,
-        `ferramentas IA gratuitas produtividade trabalho negócios tecnologia Brasil ${today}`,
-        3,
-        320
-      ),
-    ]);
-    tavilyUrls = [...new Set([...q1.urls, ...q2.urls, ...q3.urls])];
-    tavilyContext = [q1.context, q2.context, q3.context].filter(Boolean).join('\n\n---\n\n');
+    // Buscas de notícias dos últimos 3 dias, específicas por editoria (sem repetir o mesmo tema todo dia)
+    const slugs: TrilhaSlug[] = trilhaFilter === 'all' ? ['ia', 'tecnologia', 'seguranca', 'negocios', 'guias'] : [trilhaFilter];
+    const queries = slugs.flatMap((slug) => trilhaFilter === 'all' ? [QUERIES[slug][0]] : QUERIES[slug]);
+    const results = await Promise.all(queries.map((q) => searchWithTavily(settings.search_api_key!, q, 4, 420, 3)));
+    tavilyUrls = [...new Set(results.flatMap((r) => r.urls))];
+    tavilyContext = results.map((r) => r.context).filter(Boolean).join('\n\n---\n\n');
     if (tavilyContext) webSearchUsed = 'tavily-multi';
   }
+
+  // Sinais do watchdog (Google Trends, Google Notícias, Wikipedia, Hacker News, YouTube) já filtrados pelo eixo editorial
+  const signalUrls = signals.map((sig) => sig.url).filter((u): u is string => Boolean(u));
+  const signalBrief = signals.slice(0, 15).map((sig, i) =>
+    `[S${i + 1}] (${sig.trilha ?? 'geral'}, nota ${sig.score}, ${(sig.sources ?? []).join('+')}) ${sig.title}${sig.url ? ` (${sig.url})` : ''}`
+  ).join('\n');
+  if (signalBrief && webSearchUsed === 'none') webSearchUsed = 'watchdog';
+  else if (signalBrief) webSearchUsed += '+watchdog';
+
+  const published = archive.filter((item) => !item.status || item.status === 'published').slice(0, 60);
+  const inProgress = archive.filter((item) => item.status && item.status !== 'published').slice(0, 20);
+  const archiveBrief = [
+    ...published.map((item) => `- ${item.titulo}`),
+    ...inProgress.map((item) => `- ${item.titulo} (em produção)`),
+  ].join('\n');
 
   const prompt = `Data de hoje: ${today}.
 Você é o editor de crescimento e Google Discover do OlhaPauta (olhapauta.com.br). Pesquise o que está EM ALTA HOJE com relevância documentável para leitores brasileiros. Priorize, na primeira posição, a oportunidade com fonte primária acessível e a consequência mais clara.
 ${trilhaHint}
+${signalBrief ? `\nEM ALTA AGORA NO BRASIL (watchdog do OlhaPauta, ordenado por nota; priorize estes quando tiverem aderência):\n${signalBrief}\n` : ''}
 ${tavilyContext ? `\nNOTÍCIAS E TENDÊNCIAS DE HOJE:\n${tavilyContext}\n` : ''}
-REGRAS PARA AS 5 PAUTAS:
-- Se não houver cinco oportunidades com fonte pertinente, retorne menos. Com todas as editorias, varie os temas. Se uma editoria foi solicitada, mantenha todas as sugestões dentro dela.
-- PROIBIDO jargão corporativo obscuro no título (nada de "SOC", "CISO", "SIEM"). Escreva para milhões de brasileiros conectados que usam celular, WhatsApp, trabalho digital e ferramentas de IA.
-- Títulos PROVOCATIVOS, com curiosidade real, impacto no bolso, na privacidade ou na rotina — 100% honestos e dentro das políticas do Google Discover (nunca clickbait mentiroso, nunca travessão — ou –).
+${archiveBrief ? `\nPAUTAS JÁ PUBLICADAS OU EM PRODUÇÃO (NÃO repita o assunto, nem com outro título ou outro ângulo; só retome um tema se houver FATO NOVO posterior e diga qual):\n${archiveBrief}\n` : ''}
+REGRAS PARA AS PAUTAS:
+- Cada sugestão precisa nascer de uma notícia ou fato recente (últimos 3 dias) presente nos resultados acima, com fonte pertinente. Sem fato novo e fonte, não sugira.
+- Números, percentuais, preços e prazos no título SÓ podem aparecer se constarem literalmente em uma das fontes. Na dúvida, escreva sem número.
+- Pense no leitor: o que mudou, quem é afetado no Brasil e o que ele faz hoje. Prefira consequência prática (dinheiro, privacidade, rotina, trabalho) a anúncio genérico de empresa.
+- Varie editorias e assuntos entre as sugestões; duas sugestões não podem tratar do mesmo tema.
+- Se não houver oportunidades boas, retorne menos de cinco. Uma sugestão fraca é pior que nenhuma.
+- Com uma editoria solicitada, mantenha todas as sugestões dentro dela.
+- PROIBIDO jargão corporativo obscuro no título (nada de "SOC", "CISO", "SIEM"). Escreva para brasileiros que usam celular, WhatsApp, trabalho digital e ferramentas de IA.
+- Títulos claros e específicos, 100% honestos e dentro das políticas do Google Discover (nada de clickbait, nunca travessão — ou –).
+- "motivo" deve dizer o que é NOVO e a data/fonte do fato, em uma frase concreta, sem frases genéricas como "o leitor precisa entender".
 
 RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
 {
@@ -601,7 +635,7 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
       "foco": "discover | search",
       "titulo": "Título provocativo e claro de 55 a 82 caracteres sem travessão",
       "angulo": "Resumo em 1 frase do ângulo concreto que a matéria vai abordar",
-      "motivo": "Qual a utilidade concreta para o leitor e por que a pauta é oportuna",
+      "motivo": "O fato novo (com data e fonte) e a utilidade concreta para o leitor",
       "source_urls": ["URLs exatas das referências relacionadas a esta sugestão"]
     }
   ]
@@ -646,7 +680,7 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
       })
       .filter(Boolean);
 
-  const knownTavily = new Set(filterSafeUrls(tavilyUrls));
+  const knownTavily = new Set(filterSafeUrls([...tavilyUrls, ...signalUrls]));
   const grounding = filterSafeUrls(groundingUrls);
   const groundedSources = await fetchReferenceSnippets(grounding);
   const groundedAliases = new Map(groundedSources.flatMap((reference) => [
@@ -660,23 +694,52 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
     matches.add(canonical);
     normalizedAliases.set(key, matches);
   }
-  const suggestions: TrendingSuggestion[] = parsed.output.suggestions
-    .filter((suggestion) => trilhaFilter === 'all' || suggestion.trilha === trilhaFilter)
-    .slice(0, 5)
-    .map((suggestion) => {
-      const urls = filterSafeUrls(suggestion.source_urls);
-      // A search response can cover several subjects. Only keep sources named in this suggestion.
-      const matched = settings.ai_provider === 'gemini'
-        ? urls.flatMap((url) => {
-            const exact = groundedAliases.get(url);
-            if (exact) return [exact];
-            const normalized = normalizedAliases.get(groundingUrlKey(url));
-            return normalized?.size === 1 ? [...normalized] : [];
-          })
-        : urls.filter((url) => knownTavily.has(url));
-      return { ...suggestion, source_urls: [...new Set(matched)].slice(0, 5) };
-    });
-  return { suggestions, webSearchUsed };
+  const searched = webSearchUsed !== 'none';
+  const evidenceText = [tavilyContext, signalBrief, ...groundedSources.map((source) => source.text)].join('\n').toLowerCase();
+  const skipped: { titulo: string; motivo: string }[] = [];
+  const picked: TrendingSuggestion[] = [];
+  for (const suggestion of parsed.output.suggestions) {
+    if (trilhaFilter !== 'all' && suggestion.trilha !== trilhaFilter) continue;
+    if (/[—–]/.test(`${suggestion.titulo} ${suggestion.angulo} ${suggestion.motivo}`)) {
+      skipped.push({ titulo: suggestion.titulo, motivo: 'texto com travessão' });
+      continue;
+    }
+    const duplicate = findSimilarTopic(suggestion.titulo, archive, suggestion.angulo);
+    if (duplicate) {
+      skipped.push({ titulo: suggestion.titulo, motivo: `assunto já coberto: ${duplicate.titulo}` });
+      continue;
+    }
+    if (picked.some((other) => findSimilarTopic(suggestion.titulo, [other], suggestion.angulo))) {
+      skipped.push({ titulo: suggestion.titulo, motivo: 'repete outra sugestão da lista' });
+      continue;
+    }
+    const urls = filterSafeUrls(suggestion.source_urls);
+    // A search response can cover several subjects. Only keep sources named in this suggestion.
+    const matched = settings.ai_provider === 'gemini'
+      ? urls.flatMap((url) => {
+          if (knownTavily.has(url)) return [url];
+          const exact = groundedAliases.get(url);
+          if (exact) return [exact];
+          const normalized = normalizedAliases.get(groundingUrlKey(url));
+          return normalized?.size === 1 ? [...normalized] : [];
+        })
+      : urls.filter((url) => knownTavily.has(url));
+    const sources = [...new Set(matched)].slice(0, 5);
+    if (searched && !sources.length) {
+      skipped.push({ titulo: suggestion.titulo, motivo: 'sem fonte verificável nos resultados de hoje' });
+      continue;
+    }
+    // Números do título precisam existir no material pesquisado (evita "cresce 308%" inventado).
+    const numbers = suggestion.titulo.match(/\d+(?:[.,]\d+)?/g) ?? [];
+    if (searched && evidenceText.trim() && numbers.some((number) => !evidenceText.includes(number.toLowerCase()))) {
+      skipped.push({ titulo: suggestion.titulo, motivo: 'número do título não aparece nas fontes pesquisadas' });
+      continue;
+    }
+    picked.push({ ...suggestion, source_urls: sources });
+    if (picked.length === 5) break;
+  }
+  const suggestions = picked;
+  return { suggestions, webSearchUsed, skipped };
 }
 
 export async function generatePautaDraft(
@@ -687,7 +750,7 @@ export async function generatePautaDraft(
     foco: 'discover' | 'search';
     sourceUrls?: string[];
     useWebSearch?: boolean;
-    existingPautas?: { titulo: string; slug: string; trilha: string; public?: boolean }[];
+    existingPautas?: { titulo: string; slug: string; trilha: string; tags?: string[]; public?: boolean }[];
   }
 ) {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -838,7 +901,16 @@ RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
     }
   }
 
-  return { draft, webSearchUsed, review: { ...review, revised } };
+  // Linkagem interna automática: toda pauta gerada sai com pelo menos 2 links para pautas públicas do acervo.
+  const linking = autoLinkInternal(draft.conteudo, {
+    titulo: draft.titulo,
+    trilha: input.trilha,
+    tags: draft.tags,
+    candidates: existing.filter((pauta) => pauta.public !== false),
+  });
+  draft = { ...draft, conteudo: linking.conteudo };
+
+  return { draft, webSearchUsed, review: { ...review, revised, internalLinks: linking.added.length } };
 }
 
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -863,11 +935,8 @@ export async function generateCoverImage(
           ? 'openai'
           : 'cloudflare';
 
-  const subject =
-    input.customPrompt?.trim() ||
-    `Editorial magazine cover photograph representing: "${input.titulo}" (category: ${input.trilha}).`;
-
-  const artDirection = `${subject} Create a concept illustration with one clear focal point that remains legible as a mobile thumbnail. Keep important elements inside the central crop. Editorial technology magazine, natural light, strong composition, 16:9. No text, logos or watermarks. Do not fabricate a screenshot or depict a real person doing something undocumented.`;
+  // Direção de arte única (src/lib/cover-direction.ts): pessoa em cena concreta, sem data center nem texto.
+  const artDirection = coverPrompt(input.titulo, input.trilha, input.customPrompt);
 
   // 1. Cloudflare Workers AI (100% FREE inside your Cloudflare account — zero API key!)
   if (resolvedProvider === 'cloudflare') {

@@ -22,6 +22,8 @@ import { findSimilarTitle } from '../../../lib/editorial-review';
 import { verifyPublicCover } from '../../../lib/cover-quality';
 
 import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
+import { autoLinkInternal } from '../../../lib/auto-links';
+import type { PautaSection } from '../../../data/pautas';
 
 export const GET: APIRoute = async ({ request, cookies, locals, url }) => {
   const auth = await isAdminAuthenticated(request, cookies, locals);
@@ -209,6 +211,28 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         : [],
     };
 
+    // Origem: quem enviou (painel, grok, cockpit, n8n...). Só grava se a migration 006 já criou a coluna.
+    if (!existingProduction.data && !payload.id) {
+      const probe = await client.from('pautas').select('origem').limit(1);
+      if (!probe.error) record.origem = auth.via === 'cookie' ? 'painel' : (auth.bot || 'api');
+    }
+
+    // Linkagem interna automática ao publicar: garante 2+ links válidos e remove links para pautas que não existem.
+    let autoLinks = 0;
+    if (!existingProduction.data && (status === 'published' || status === 'review')) {
+      const { data: library } = await client.from('pautas')
+        .select('slug, titulo, trilha, tags, published_at').eq('status', 'published')
+        .lte('published_at', new Date().toISOString()).order('published_at', { ascending: false }).limit(200);
+      const linking = autoLinkInternal(record.conteudo as PautaSection[], {
+        slug, titulo: String(record.titulo), trilha, tags: record.tags as string[],
+        candidates: (library ?? []).map((row) => ({
+          slug: row.slug, titulo: row.titulo, trilha: row.trilha, tags: Array.isArray(row.tags) ? row.tags : [],
+        })),
+      });
+      record.conteudo = linking.conteudo;
+      autoLinks = linking.added.length;
+    }
+
     let result = existingProduction.data ? existingProduction : undefined;
     let replayed = Boolean(result);
     let previousUrl: string | undefined;
@@ -351,6 +375,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         scheduledAt: scheduledDate ? scheduledDate.toISOString() : null,
         scheduledLabel,
         indexNowSent,
+        autoLinks,
         rhythm,
         url: `https://olhapauta.com.br/pauta/${result.data.slug}`,
       }),
