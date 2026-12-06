@@ -14,7 +14,7 @@ const STALE_RUN_MS = 3 * 60_000; // execução "rodando" sem sinal há mais que 
 const DEAD_RUN_MS = 45 * 60_000;
 
 /**
- * Piloto automático em etapas. O GitHub Actions chama a cada 10 minutos; cada chamada avança a produção
+ * Piloto automático em etapas. O Cron Trigger da Cloudflare (src/worker.ts) chama a cada 10 minutos; cada chamada avança a produção
  * (ideia → texto → capa e agendamento) por alguns minutos e guarda o estado. Nenhuma chamada espera 10 minutos.
  * Botão "Rodar agora": body { slot_id, force: true } inicia, { continue_run: true } continua.
  */

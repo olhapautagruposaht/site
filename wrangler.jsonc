@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "olhapauta",
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-11-17",
   "compatibility_flags": ["nodejs_compat"],
   "ai": {
@@ -8,6 +9,9 @@
   },
   "images": {
     "binding": "IMAGES"
+  },
+  "triggers": {
+    "crons": ["*/10 * * * *"]
   },
   "observability": {
     "enabled": true
