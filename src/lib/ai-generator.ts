@@ -704,7 +704,7 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
     groundingUrls = gem.groundingUrls;
     webSearchUsed = 'gemini-google-search';
   } else {
-    raw = await callProvider(settings, prompt, 6500, AbortSignal.timeout(120000), true, discoverSysPrompt);
+    raw = await callProvider(settings, prompt, 6500, AbortSignal.timeout(240000), true, discoverSysPrompt, true);
   }
 
   // Validação tolerante: aceita array solto ou { suggestions }, normaliza campos e descarta só os itens inválidos
