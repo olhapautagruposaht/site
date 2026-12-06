@@ -31,6 +31,16 @@ export const DEFAULT_AUTOPILOT: AutopilotConfig = {
   ],
 };
 
+export type RunState = {
+  stage: 'idea' | 'text' | 'finish';
+  slot: AutopilotSlot;
+  idea?: { titulo: string; angulo: string; trilha: string; source_urls: string[] };
+  draft?: any;
+  blockers?: string[];
+  approval?: string | null;
+  attempts?: number;
+};
+
 export type AutopilotRun = {
   id: number;
   run_date: string;
@@ -42,6 +52,8 @@ export type AutopilotRun = {
   scheduled_label: string | null;
   message: string | null;
   created_at: string;
+  updated_at?: string | null;
+  state?: RunState | null;
 };
 
 const TRILHAS = ['all', 'ia', 'tecnologia', 'seguranca', 'negocios', 'guias'];
@@ -96,7 +108,7 @@ export function dueSlots(config: AutopilotConfig, runs: AutopilotRun[], now = ne
     if (minutes < start || minutes > start + 300) return false;
     const mine = runs.filter((r) => r.run_date === dateKey && r.slot_id === slot.id);
     if (mine.some((r) => ['ok', 'draft', 'skipped'].includes(r.status))) return false;
-    if (mine.some((r) => r.status === 'running' && now.getTime() - Date.parse(r.created_at) < 15 * 60_000)) return false;
+    if (mine.some((r) => r.status === 'running')) return false;
     const errors = mine.filter((r) => r.status === 'error');
     if (errors.length >= 2) return false;
     const last = errors[0];
@@ -134,50 +146,70 @@ export type SlotResult = {
   message?: string;
 };
 
-/** Produz uma pauta completa: ideia com fonte, texto revisado, capa 16:9 e agendamento no próximo horário nobre. */
-export async function produceForSlot(call: Call, config: AutopilotConfig, slot: AutopilotSlot): Promise<SlotResult> {
-  const found = await call('/api/admin/discover', { trilha: slot.trilha });
-  if (!found.ok) return { status: 'error', message: `Ideias: ${found.data?.error ?? `HTTP ${found.status}`}` };
-  const idea = (found.data.suggestions ?? []).find((s: any) => Array.isArray(s.source_urls) && s.source_urls.length);
-  if (!idea) return { status: 'skipped', message: 'Nenhuma pauta com fonte e fato novo encontrada neste horário.' };
+/**
+ * A produção é dividida em etapas curtas (ideia, texto, capa+agendamento). Cada chamada do cron avança uma ou mais
+ * etapas dentro de um orçamento de tempo e guarda o estado no banco, então nenhuma requisição fica minutos pendurada.
+ */
+export async function advanceRun(
+  call: Call, config: AutopilotConfig, state: RunState
+): Promise<{ state: RunState; result?: SlotResult }> {
+  const slot = state.slot;
 
-  const gen = await call('/api/admin/generate', {
-    topic: `${idea.titulo}. ${idea.angulo}`,
-    trilha: idea.trilha, foco: slot.foco, use_web_search: true, source_urls: idea.source_urls,
-  });
-  if (!gen.ok) return { status: 'error', titulo: idea.titulo, trilha: idea.trilha, message: `Texto: ${gen.data?.error ?? `HTTP ${gen.status}`}` };
-  const draft = { ...gen.data.draft, slug: slugify(gen.data.draft.titulo), status: 'draft', production_id: crypto.randomUUID() };
-  const blockers: string[] = [...(gen.data.review?.blockers ?? [])];
-
-  const img = await call('/api/admin/generate-image', {
-    titulo: draft.titulo, trilha: idea.trilha, prompt: draft.imagem_alt, discover_cover: true,
-  });
-  if (img.ok) {
-    draft.imagem_url = img.data.url;
-    draft.imagem_credito = 'Ilustração gerada por IA · OlhaPauta';
-    if (!img.data.discoverReady) blockers.push(`Capa fora do padrão 16:9 com 1200 px (${img.data.width}×${img.data.height}).`);
-  } else {
-    blockers.push(`Capa não gerada: ${img.data?.error ?? `HTTP ${img.status}`}`);
+  if (state.stage === 'idea') {
+    const found = await call('/api/admin/discover', { trilha: slot.trilha });
+    if (!found.ok) throw new Error(`Ideias: ${found.data?.error ?? `HTTP ${found.status}`}`);
+    const idea = (found.data.suggestions ?? []).find((x: any) => Array.isArray(x.source_urls) && x.source_urls.length);
+    if (!idea) return { state, result: { status: 'skipped', message: 'Nenhuma pauta com fonte e fato novo encontrada neste horário.' } };
+    return { state: { ...state, stage: 'text', attempts: 0, idea: { titulo: idea.titulo, angulo: idea.angulo, trilha: idea.trilha, source_urls: idea.source_urls } } };
   }
 
-  if (config.mode === 'schedule' && !blockers.length && gen.data.approval) {
+  const idea = state.idea!;
+  if (state.stage === 'text') {
+    const gen = await call('/api/admin/generate', {
+      topic: `${idea.titulo}. ${idea.angulo}`, trilha: idea.trilha, foco: slot.foco, use_web_search: true, source_urls: idea.source_urls,
+    });
+    if (!gen.ok) throw new Error(`Texto: ${gen.data?.error ?? `HTTP ${gen.status}`}`);
+    const draft = { ...gen.data.draft, slug: slugify(gen.data.draft.titulo), status: 'draft', production_id: crypto.randomUUID() };
+    return {
+      state: { ...state, stage: 'finish', attempts: 0, draft, blockers: [...(gen.data.review?.blockers ?? [])], approval: gen.data.approval ?? null },
+    };
+  }
+
+  const draft = { ...state.draft };
+  const blockers = [...(state.blockers ?? [])];
+  if (!draft.imagem_url) {
+    const img = await call('/api/admin/generate-image', {
+      titulo: draft.titulo, trilha: idea.trilha, prompt: draft.imagem_alt, discover_cover: true,
+    });
+    if (img.ok) {
+      draft.imagem_url = img.data.url;
+      draft.imagem_credito = 'Ilustração gerada por IA · OlhaPauta';
+      if (!img.data.discoverReady) blockers.push(`Capa fora do padrão 16:9 com 1200 px (${img.data.width}×${img.data.height}).`);
+    } else {
+      blockers.push(`Capa não gerada: ${img.data?.error ?? `HTTP ${img.status}`}`);
+    }
+  }
+
+  if (config.mode === 'schedule' && !blockers.length && state.approval) {
     const sched = await call('/api/admin/pautas', {
-      ...draft, status: 'published', auto_schedule: true,
-      editorial_approval: gen.data.approval, daily_limit: config.daily_limit,
+      ...draft, status: 'published', auto_schedule: true, editorial_approval: state.approval, daily_limit: config.daily_limit,
     });
     if (sched.ok) {
       return {
-        status: 'ok', titulo: draft.titulo, trilha: idea.trilha, pauta_id: sched.data.pauta?.id,
-        scheduled_label: sched.data.scheduledLabel ?? 'publicada',
+        state,
+        result: { status: 'ok', titulo: draft.titulo, trilha: idea.trilha, pauta_id: sched.data.pauta?.id, scheduled_label: sched.data.scheduledLabel ?? 'publicada' },
       };
     }
     blockers.push(...(sched.data?.blockers ?? [sched.data?.error ?? 'Agendamento recusado.']));
   }
 
   const saved = await call('/api/admin/pautas', draft);
-  if (!saved.ok) return { status: 'error', titulo: draft.titulo, trilha: idea.trilha, message: `Salvar: ${saved.data?.error ?? `HTTP ${saved.status}`}` };
+  if (!saved.ok) throw new Error(`Salvar: ${saved.data?.error ?? `HTTP ${saved.status}`}`);
   return {
-    status: 'draft', titulo: draft.titulo, trilha: idea.trilha, pauta_id: saved.data.pauta?.id,
-    message: blockers.length ? `Salva como rascunho: ${blockers[0]}` : 'Salva como rascunho (modo rascunho).',
+    state,
+    result: {
+      status: 'draft', titulo: draft.titulo, trilha: idea.trilha, pauta_id: saved.data.pauta?.id,
+      message: blockers.length ? `Salva como rascunho: ${blockers[0]}` : 'Salva como rascunho (modo rascunho).',
+    },
   };
 }

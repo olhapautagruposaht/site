@@ -1,15 +1,22 @@
 import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getBotApiKeys, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
-import { brtNow, dueSlots, loadConfig, makeCaller, produceForSlot, type AutopilotRun } from '../../../lib/autopilot';
+import {
+  advanceRun, brtNow, dueSlots, loadConfig, makeCaller, type AutopilotRun, type RunState, type SlotResult,
+} from '../../../lib/autopilot';
 import { getRuntimeEnv } from '../../../lib/env';
 import { POST as discoverRoute } from '../admin/discover';
 import { POST as generateRoute } from '../admin/generate';
 import { POST as imageRoute } from '../admin/generate-image';
 import { POST as pautasRoute } from '../admin/pautas';
 
+const BUDGET_MS = 75_000; // só começa outra etapa se a execução ainda estiver abaixo disso
+const STALE_RUN_MS = 3 * 60_000; // execução "rodando" sem sinal há mais que isso pode ser retomada
+const DEAD_RUN_MS = 45 * 60_000;
+
 /**
- * Piloto automático: chamado a cada 20 min pelo GitHub Actions. Produz no máximo UMA pauta por chamada
- * (o horário vencido mais antigo) para caber no tempo de execução. "force" + slot_id roda um horário agora.
+ * Piloto automático em etapas. O GitHub Actions chama a cada 10 minutos; cada chamada avança a produção
+ * (ideia → texto → capa e agendamento) por alguns minutos e guarda o estado. Nenhuma chamada espera 10 minutos.
+ * Botão "Rodar agora": body { slot_id, force: true } inicia, { continue_run: true } continua.
  */
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const respond = (body: unknown, status = 200) =>
@@ -22,25 +29,44 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const keys = Object.values(getBotApiKeys(locals));
   if (!keys.length) return respond({ ok: false, error: 'Configure ADMIN_API_KEY ou ADMIN_API_KEYS no Worker.' }, 500);
 
-  const body = (await request.json().catch(() => ({}))) as { slot_id?: string; force?: boolean };
+  const body = (await request.json().catch(() => ({}))) as { slot_id?: string; force?: boolean; continue_run?: boolean };
   const config = await loadConfig(client);
   const now = new Date();
   const { dateKey } = brtNow(now);
 
   const { data: runRows, error: runError } = await client.from('autopilot_runs').select('*')
     .eq('run_date', dateKey).order('created_at', { ascending: false });
-  if (runError) return respond({ ok: false, error: 'Rode a migration 007_autopilot.sql no Supabase.' }, 500);
+  if (runError) return respond({ ok: false, error: 'Aplique as migrations 007 e 008 no Supabase.' }, 500);
   const runs = (runRows ?? []) as AutopilotRun[];
 
-  let slot;
-  if (body.force && body.slot_id && auth.via === 'cookie') {
-    slot = config.slots.find((s) => s.id === body.slot_id);
+  // Execuções que travaram de vez viram erro
+  for (const run of runs.filter((r) => r.status === 'running')) {
+    const last = Date.parse(run.updated_at ?? run.created_at);
+    if (now.getTime() - last > DEAD_RUN_MS) {
+      await client.from('autopilot_runs').update({ status: 'error', message: 'Execução travada, descartada.' }).eq('id', run.id);
+      run.status = 'error';
+    }
+  }
+
+  const manual = auth.via === 'cookie';
+  let run: AutopilotRun | undefined;
+
+  const resumable = runs.find((r) => r.status === 'running' && r.state &&
+    (manual && body.continue_run ? true : now.getTime() - Date.parse(r.updated_at ?? r.created_at) > STALE_RUN_MS));
+  if (resumable) {
+    run = resumable;
+  } else if (manual && body.force && body.slot_id) {
+    const slot = config.slots.find((x) => x.id === body.slot_id);
     if (!slot) return respond({ ok: false, error: 'Horário não encontrado.' }, 404);
+    const state: RunState = { stage: 'idea', slot, attempts: 0 };
+    const { data } = await client.from('autopilot_runs')
+      .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha, state }).select('*').single();
+    run = data as AutopilotRun;
   } else {
     if (!config.enabled) return respond({ ok: true, skipped: 'Piloto automático desligado.' });
-    slot = dueSlots(config, runs, now)[0];
+    if (runs.some((r) => r.status === 'running')) return respond({ ok: true, skipped: 'Há uma produção em andamento.' });
+    const slot = dueSlots(config, runs, now)[0];
     if (!slot) return respond({ ok: true, skipped: 'Nenhum horário pendente agora.' });
-
     const { count } = await client.from('pautas').select('id', { count: 'exact', head: true })
       .eq('status', 'published').gt('published_at', now.toISOString());
     if ((count ?? 0) >= config.max_queue) {
@@ -49,10 +75,12 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       });
       return respond({ ok: true, skipped: 'Fila de agendadas cheia.' });
     }
+    const state: RunState = { stage: 'idea', slot, attempts: 0 };
+    const { data } = await client.from('autopilot_runs')
+      .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha, state }).select('*').single();
+    run = data as AutopilotRun;
   }
-
-  const { data: started } = await client.from('autopilot_runs')
-    .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha }).select('id').single();
+  if (!run?.state) return respond({ ok: false, error: 'Não foi possível iniciar a produção.' }, 500);
 
   const call = makeCaller(new URL(request.url).origin, keys[0], {
     '/api/admin/discover': discoverRoute,
@@ -60,33 +88,62 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     '/api/admin/generate-image': imageRoute,
     '/api/admin/pautas': pautasRoute,
   }, { cookies, locals });
-  let result;
-  try {
-    result = await produceForSlot(call, config, slot);
-  } catch (err) {
-    result = { status: 'error' as const, message: err instanceof Error ? err.message : 'Falha inesperada.' };
+
+  const started = Date.now();
+  let state = run.state;
+  let result: SlotResult | undefined;
+  let lastError = '';
+  while (!result && Date.now() - started < BUDGET_MS) {
+    await client.from('autopilot_runs').update({ updated_at: new Date().toISOString() }).eq('id', run.id);
+    try {
+      const step = await advanceRun(call, config, state);
+      state = step.state;
+      result = step.result;
+      lastError = '';
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'Falha inesperada.';
+      state = { ...state, attempts: (state.attempts ?? 0) + 1 };
+      if (state.attempts >= 2) {
+        result = { status: 'error', titulo: state.idea?.titulo, trilha: state.idea?.trilha ?? state.slot.trilha, message: lastError };
+      }
+      break; // espera a próxima chamada para tentar de novo
+    }
+    await client.from('autopilot_runs').update({
+      state, titulo: state.idea?.titulo ?? null, trilha: state.idea?.trilha ?? state.slot.trilha,
+      message: `Etapa: ${state.stage === 'text' ? 'escrevendo o texto' : state.stage === 'finish' ? 'capa e agendamento' : 'buscando a notícia'}`,
+      updated_at: new Date().toISOString(),
+    }).eq('id', run.id);
   }
 
-  if (started?.id) {
+  if (!result) {
     await client.from('autopilot_runs').update({
-      status: result.status, titulo: result.titulo ?? null, trilha: result.trilha ?? slot.trilha,
-      pauta_id: result.pauta_id ?? null, scheduled_label: result.scheduled_label ?? null, message: result.message ?? null,
-    }).eq('id', started.id);
+      state, message: lastError ? `Tentando de novo: ${lastError}` : `Etapa: ${state.stage}`,
+      // devolve a vaga rápido para a próxima chamada retomar
+      updated_at: new Date(Date.now() - STALE_RUN_MS).toISOString(),
+    }).eq('id', run.id);
+    return respond({ ok: true, status: 'running', stage: state.stage, retry: lastError || undefined });
   }
+
+  await client.from('autopilot_runs').update({
+    status: result.status, titulo: result.titulo ?? state.idea?.titulo ?? null, trilha: result.trilha ?? state.slot.trilha,
+    pauta_id: result.pauta_id ?? null, scheduled_label: result.scheduled_label ?? null, message: result.message ?? null,
+    state: null, updated_at: new Date().toISOString(),
+  }).eq('id', run.id);
 
   const token = getRuntimeEnv(locals, 'TELEGRAM_BOT_TOKEN');
   const chatId = getRuntimeEnv(locals, 'TELEGRAM_CHAT_ID');
   if (token && chatId && result.status !== 'skipped') {
+    const label = state.slot.label;
     const text = result.status === 'ok'
-      ? `✅ Piloto automático (${slot.label}): "${result.titulo}" agendada para ${result.scheduled_label}.`
+      ? `✅ Piloto automático (${label}): "${result.titulo}" agendada para ${result.scheduled_label}.`
       : result.status === 'draft'
-        ? `📝 Piloto automático (${slot.label}): rascunho salvo para revisão. ${result.titulo ?? ''} ${result.message ?? ''}`
-        : `⚠️ Piloto automático (${slot.label}) falhou: ${result.message ?? 'erro'}`;
+        ? `📝 Piloto automático (${label}): rascunho salvo para revisão. ${result.titulo ?? ''} ${result.message ?? ''}`
+        : `⚠️ Piloto automático (${label}) falhou: ${result.message ?? 'erro'}`;
     await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
     }).catch(() => {});
   }
 
-  return respond({ ok: result.status !== 'error', slot: slot.id, ...result });
+  return respond({ ok: result.status !== 'error', slot: state.slot.id, ...result });
 };

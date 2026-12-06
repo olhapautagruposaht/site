@@ -39,6 +39,7 @@ export const GET: APIRoute = async ({ request, cookies, locals }) => {
         ? {
             ai_provider: data.ai_provider,
             ai_model: data.ai_model,
+            ai_effort: data.ai_effort || 'auto',
             ai_base_url: data.ai_base_url || '',
             has_api_key: Boolean(data.ai_api_key),
             masked_api_key: maskKey(data.ai_api_key),
@@ -125,7 +126,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       );
     }
 
-    const { error: dbErr } = await client.from('admin_settings').upsert({
+    const effort = ['auto', 'off', 'low', 'medium', 'high'].includes(body.ai_effort) ? body.ai_effort : 'auto';
+    const row = {
       id: 'default',
       ai_provider: provider,
       ai_model: selectedModel,
@@ -136,7 +138,10 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       image_provider: body.image_provider || 'cloudflare',
       image_model: (body.image_model || '@cf/black-forest-labs/flux-1-schnell').trim(),
       image_api_key: imageApiKey,
-    });
+    };
+    let { error: dbErr } = await client.from('admin_settings').upsert({ ...row, ai_effort: effort });
+    // Coluna ai_effort ainda não criada (migration 008): salva sem ela
+    if (dbErr && /ai_effort/.test(dbErr.message)) dbErr = (await client.from('admin_settings').upsert(row)).error;
 
     if (dbErr) {
       return new Response(JSON.stringify({ ok: false, error: dbErr.message }), {

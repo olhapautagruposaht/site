@@ -19,6 +19,7 @@ export type ImageProvider = 'auto' | 'cloudflare' | 'huggingface' | 'fal' | 'gem
 export interface AiSettings {
   ai_provider: AiProvider;
   ai_model: string;
+  ai_effort?: 'auto' | 'off' | 'low' | 'medium' | 'high' | null;
   ai_api_key: string;
   provider_keys?: Record<string, string> | null;
   ai_base_url?: string | null;
@@ -207,6 +208,9 @@ async function callGeminiWithSearch(
       generationConfig: {
         temperature: 0.7,
         maxOutputTokens: maxTokens,
+        ...(settings.ai_effort && settings.ai_effort !== 'auto'
+          ? { thinkingConfig: { thinkingBudget: { off: 0, low: 1024, medium: 4096, high: 12288 }[settings.ai_effort] } }
+          : {}),
       },
     }),
   });
@@ -298,7 +302,8 @@ async function callProvider(
     headers['x-opencode-client'] = 'olhapauta-cms';
   }
 
-  const runChatRequest = async (useJsonMode: boolean) => {
+  let stripEffort = false;
+  const runChatRequest = async (useJsonMode: boolean): Promise<{ content: string; finishReason: string }> => {
     const payload: Record<string, unknown> = {
       model: settings.ai_model,
       temperature: 0.7,
@@ -312,6 +317,12 @@ async function callProvider(
       payload.response_format = { type: 'json_object' };
     }
     if (streaming) payload.stream = true;
+    const effort = settings.ai_effort && settings.ai_effort !== 'auto' ? settings.ai_effort : null;
+    if (effort && !stripEffort) {
+      // Esforço de raciocínio: 'off' desliga o modo de pensamento; low/medium/high usam reasoning_effort
+      if (effort === 'off') payload.thinking = { type: 'disabled' };
+      else payload.reasoning_effort = effort;
+    }
 
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -319,6 +330,13 @@ async function callProvider(
       headers,
       body: JSON.stringify(payload),
     });
+
+    if (!res.ok && res.status === 400 && !stripEffort && settings.ai_effort && settings.ai_effort !== 'auto') {
+      // O provedor não aceita os parâmetros de esforço: repete sem eles
+      await res.body?.cancel();
+      stripEffort = true;
+      return runChatRequest(useJsonMode);
+    }
 
     if (!res.ok) {
       let errSnippet = '';

@@ -52,7 +52,7 @@ if (!auth.ok) return Astro.redirect('/admin/login');
         <button id="ap-save" type="button" class="rounded-xl bg-[#D92B2B] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer">Salvar programação</button>
         <span id="ap-msg" class="text-xs text-black/60"></span>
       </div>
-      <p class="text-xs text-black/45">A produção começa até 20 minutos depois do horário (verificação a cada 20 min). Cada capa sai em 16:9, no mínimo 1200 px, pensada para o Google Discover; capa fora do padrão nunca é agendada.</p>
+      <p class="text-xs text-black/45">A produção começa até 20 minutos depois do horário (verificação a cada 10 min). Cada capa sai em 16:9, no mínimo 1200 px, pensada para o Google Discover; capa fora do padrão nunca é agendada.</p>
     </div>
 
     <div class="rounded-3xl border border-black/10 bg-white p-6">
@@ -124,13 +124,21 @@ if (!auth.ok) return Astro.redirect('/admin/login');
       if (run) {
         const slot = readSlots()[Number(run.dataset.run)];
         if (!confirm(`Produzir agora uma pauta do horário "${slot.label}"? Leva alguns minutos.`)) return;
-        $('ap-msg').textContent = 'Salvando e produzindo… pode levar alguns minutos, não feche a página.';
+        $('ap-msg').textContent = 'Salvando e iniciando…';
         await fetch('/api/admin/autopilot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
         try {
-          const res = await fetch('/api/cron/autopilot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot_id: slot.id, force: true }) });
-          const data = await res.json();
-          $('ap-msg').textContent = data.ok ? `Pronto: ${data.titulo || data.message || data.status}` : `Falhou: ${data.error || data.message}`;
-        } catch { $('ap-msg').textContent = 'A conexão caiu. Veja o resultado em "Últimas execuções".'; }
+          let body = { slot_id: slot.id, force: true };
+          for (let i = 0; i < 12; i++) {
+            const res = await fetch('/api/cron/autopilot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (data.status !== 'running') {
+              $('ap-msg').textContent = data.ok ? `Pronto: ${data.titulo || data.message || data.status}` : `Falhou: ${data.error || data.message}`;
+              break;
+            }
+            $('ap-msg').textContent = `Produzindo… etapa: ${data.stage}${data.retry ? ` (nova tentativa: ${data.retry})` : ''}`;
+            body = { continue_run: true };
+          }
+        } catch { $('ap-msg').textContent = 'A conexão caiu. A produção continua sozinha; veja "Últimas execuções".'; }
         load();
       }
     });

@@ -14,6 +14,7 @@ const { client } = getServiceSupabase(Astro.locals);
 let current = {
   ai_provider: 'gemini',
   ai_model: 'gemini-3.8-flash',
+  ai_effort: 'auto',
   ai_base_url: '',
   has_api_key: false,
   masked_api_key: '',
@@ -40,6 +41,7 @@ if (client) {
     current = {
       ai_provider: data.ai_provider || 'gemini',
       ai_model: data.ai_model || 'gemini-3.8-flash',
+      ai_effort: data.ai_effort || 'auto',
       ai_base_url: data.ai_base_url || '',
       has_api_key: Boolean(vault[data.ai_provider || 'gemini'] || data.ai_api_key),
       masked_api_key: mask(vault[data.ai_provider || 'gemini'] || data.ai_api_key),
@@ -129,6 +131,24 @@ if (client) {
             class="mt-1.5 w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-4 py-2.5 text-sm focus:border-black focus:bg-white focus:outline-none"
           ></select>
           <p id="model-list-status" class="mt-1.5 text-[11px] text-black/50"></p>
+        </div>
+
+        <div>
+          <label for="ai_effort" class="block text-xs font-semibold text-black/70">Esforço de raciocínio</label>
+          <select
+            id="ai_effort"
+            name="ai_effort"
+            class="mt-1.5 w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-4 py-2.5 text-sm focus:border-black focus:bg-white focus:outline-none"
+          >
+            <option value="auto" selected={current.ai_effort === 'auto'}>Automático (padrão do modelo)</option>
+            <option value="off" selected={current.ai_effort === 'off'}>Desligado (mais rápido)</option>
+            <option value="low" selected={current.ai_effort === 'low'}>Baixo</option>
+            <option value="medium" selected={current.ai_effort === 'medium'}>Médio</option>
+            <option value="high" selected={current.ai_effort === 'high'}>Alto (mais lento)</option>
+          </select>
+          <p class="mt-1.5 text-[11px] text-black/50">
+            Modelos com raciocínio demoram minutos para escrever uma matéria. "Desligado" ou "Baixo" deixa a geração bem mais rápida. Funciona com Gemini e provedores compatíveis com OpenAI (DeepSeek, OpenRouter, OpenAI). Se o provedor não aceitar, o sistema ignora e segue no padrão. Claude não é afetado.
+          </p>
         </div>
       </section>
 
@@ -311,6 +331,7 @@ if (client) {
     const getBody = () => ({
       ai_provider: providerEl.value,
       ai_model: modelEl.value,
+      ai_effort: document.getElementById('ai_effort').value,
       ai_base_url: document.getElementById('ai_base_url').value.trim(),
       ai_api_key: apiKeyEl.value.trim(),
       search_api_key: document.getElementById('search_api_key').value.trim(),
