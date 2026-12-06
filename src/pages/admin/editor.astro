@@ -59,7 +59,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     <span id="op-working-timer" class="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] text-white/80">00:00</span>
   </div>
 
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
     <div>
       <a href="/admin" class="text-xs font-medium text-black/50 hover:text-black">← Voltar para pautas</a>
       <h1 id="editor-heading" class="mt-1 text-2xl font-bold tracking-tight">
@@ -67,71 +67,148 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       </h1>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
+    <!-- Actions: inline on desktop, fixed bottom bar on mobile -->
+    <div
+      id="editor-actions"
+      class="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-black/10 bg-white/95 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none"
+    >
       <button
         id="btn-save-draft"
         type="button"
-        class="rounded-full border border-black/15 bg-white px-4 py-2 text-xs font-semibold text-[#1D1D1F] hover:bg-black/5 cursor-pointer"
+        class="flex-1 whitespace-nowrap rounded-full border border-black/15 bg-white px-4 py-2.5 text-xs font-semibold text-[#1D1D1F] hover:bg-black/5 cursor-pointer sm:flex-none sm:py-2"
       >
-        Salvar rascunho
+        <span class="sm:hidden">Salvar</span><span class="hidden sm:inline">Salvar rascunho</span>
       </button>
       <button
         id="btn-schedule-prime"
         type="button"
         title="Agenda automaticamente na próxima janela do calendário editorial, respeitando o limite diário"
-        class="rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 cursor-pointer"
+        class="flex-1 truncate rounded-full border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 cursor-pointer sm:flex-none sm:py-2"
       >
         ⏰ Agendar · {rhythm.nextSlotNormal.shortLabel}
       </button>
       <button
         id="btn-publish"
         type="button"
-        class="rounded-full bg-[#1D1D1F] px-5 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+        class="flex-1 whitespace-nowrap rounded-full bg-[#1D1D1F] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-90 cursor-pointer sm:flex-none sm:py-2"
       >
-        Publicar agora
+        <span class="sm:hidden">Publicar</span><span class="hidden sm:inline">Publicar agora</span>
       </button>
     </div>
   </div>
 
   <!-- ALWAYS-VISIBLE 1-Click Editorial Autopilot (Discover Trending + Full Generate: Text + 16:9 Cover) -->
-  <section id="ai-bar" class="mt-5 rounded-3xl border border-black/10 bg-white p-6 shadow-sm space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h2 class="text-base font-bold tracking-tight">
-          Produção editorial<span class="text-[#D92B2B]">.</span>
-        </h2>
-        <p class="mt-0.5 text-xs text-black/60">
-          Gere e salve uma pauta com pesquisa, revisão e capa. Com o tema em branco, o editor busca uma oportunidade com fontes.
-        </p>
-      </div>
+  <section id="ai-bar" class="mt-5 rounded-3xl border border-black/10 bg-white p-5 shadow-sm space-y-4 sm:p-6">
+    <div>
+      <h2 class="text-lg font-bold tracking-tight">
+        Criar pauta com IA<span class="text-[#D92B2B]">.</span>
+      </h2>
+      <ol class="mt-3 grid grid-cols-2 gap-2 text-[11px] font-semibold text-black/60 sm:grid-cols-4" aria-label="Como funciona">
+        <li class="flex items-center gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2"><span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#1D1D1F] text-[10px] text-white">1</span>Escreva um tema ou escolha uma ideia</li>
+        <li class="flex items-center gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2"><span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#1D1D1F] text-[10px] text-white">2</span>A IA pesquisa, escreve e revisa</li>
+        <li class="flex items-center gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2"><span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#1D1D1F] text-[10px] text-white">3</span>Você resolve as pendências</li>
+        <li class="flex items-center gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2"><span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#1D1D1F] text-[10px] text-white">4</span>Agende ou publique</li>
+      </ol>
+    </div>
 
+    <div class="grid gap-2.5 sm:grid-cols-12">
+      <div class="sm:col-span-6">
+        <label for="ai-topic" class="sr-only">Tema da pauta</label>
+        <input
+          id="ai-topic"
+          type="text"
+          maxlength="800"
+          placeholder="Sobre o que é a pauta? Ex.: novo recurso de IA do WhatsApp"
+          class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-4 py-3 text-sm focus:border-black focus:bg-white focus:outline-none"
+        />
+      </div>
+      <div class="sm:col-span-3">
+        <label for="ai-foco" class="sr-only">Formato editorial</label>
+        <select
+          id="ai-foco"
+          class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-3 text-sm focus:border-black focus:bg-white focus:outline-none"
+        >
+          <option value="discover">Para o Google Discover</option>
+          <option value="search">Para busca e respostas de IA</option>
+        </select>
+      </div>
+      <div class="sm:col-span-3">
+        <button
+          id="btn-run-ai"
+          type="button"
+          class="w-full rounded-xl bg-[#D92B2B] px-4 py-3 text-sm font-semibold text-white hover:opacity-90 cursor-pointer disabled:cursor-wait disabled:opacity-60"
+        >
+          ⚡ Criar pauta
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-black/60">
+      <span>Sem ideia? Deixe o tema em branco ou</span>
       <button
         id="btn-discover-trends"
         type="button"
-        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#1D1D1F] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+        class="inline-flex items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1D1D1F] hover:bg-black/5 cursor-pointer disabled:opacity-60"
       >
-        Buscar sugestões
+        💡 Ver ideias do dia
       </button>
     </div>
 
-    <!-- Trending Suggestions Grid (populated on 1 click) -->
-    <div id="trends-wrap" class="hidden space-y-3">
+    <details id="ai-options" class="group rounded-xl border border-black/10 bg-[#F5F5F7]/60 px-4 py-3">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-black/70">
+        <span>Opções <span id="ai-options-summary" class="font-normal text-black/50"></span></span>
+        <span class="text-black/40 transition-transform group-open:rotate-180">▾</span>
+      </summary>
+      <div class="mt-3 space-y-3">
+        <div>
+          <label for="ai-sources" class="block text-[11px] font-semibold text-black/60">Links de referência (opcional, separados por vírgula)</label>
+          <input
+            id="ai-sources"
+            type="text"
+            placeholder="https://..."
+            class="mt-1 w-full rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs focus:border-black focus:outline-none"
+          />
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
+            <input id="ai-web-search" type="checkbox" checked class="h-4 w-4 rounded accent-[#D92B2B]" />
+            Pesquisar na web ao vivo
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
+            <input id="ai-auto-cover" type="checkbox" checked class="h-4 w-4 rounded accent-[#D92B2B]" />
+            Gerar capa 16:9 automaticamente
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
+            <input id="ai-mid-image" type="checkbox" class="h-4 w-4 rounded accent-[#D92B2B]" />
+            Gerar ilustração no meio do texto
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
+            <input id="ai-auto-schedule" type="checkbox" class="h-4 w-4 rounded accent-[#D92B2B]" />
+            Agendar sozinho se passar na revisão
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <!-- Ideas of the day -->
+    <div id="trends-wrap" class="hidden space-y-3 border-t border-black/10 pt-4">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p id="trends-label" class="text-[11px] font-bold uppercase tracking-wider text-black/50"></p>
         <div class="flex flex-wrap items-center gap-2">
           <select
             id="batch-count"
+            aria-label="Quantidade do lote"
             class="rounded-full border border-black/15 bg-[#F5F5F7] px-3 py-1.5 text-[11px] font-semibold text-[#1D1D1F]"
           >
-            <option value="3">Planejar 3 pautas (1 dia)</option>
-            <option value="5">Planejar todas pendentes</option>
+            <option value="3">3 pautas (1 dia)</option>
+            <option value="5">Todas as pendentes</option>
           </select>
           <button
             id="btn-run-batch"
             type="button"
-            class="rounded-full bg-blue-600 px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700 cursor-pointer"
+            class="rounded-full bg-blue-600 px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700 cursor-pointer disabled:opacity-60"
           >
-            Gerar lote e agendar aprovadas
+            Gerar em lote e agendar
           </button>
           <button
             id="btn-stop-batch"
@@ -145,78 +222,26 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       <div id="trends-list" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
     </div>
 
-    <!-- Quick 1-Click Full Creation Bar -->
-    <div class="grid gap-3 border-t border-black/10 pt-4 sm:grid-cols-12">
-      <div class="sm:col-span-5">
-        <input
-          id="ai-topic"
-          type="text"
-          aria-label="Tema da pauta"
-          maxlength="800"
-          placeholder="Tema opcional, ex.: novo recurso da IA do WhatsApp"
-          class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2.5 text-sm focus:border-black focus:bg-white focus:outline-none"
-        />
-      </div>
-      <div class="sm:col-span-3">
-        <select
-          id="ai-foco"
-          aria-label="Formato editorial"
-          class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2.5 text-sm focus:border-black focus:bg-white focus:outline-none"
-        >
-          <option value="discover">Foco: Google Discover</option>
-          <option value="search">Foco: Busca e respostas de IA</option>
-        </select>
-      </div>
-      <div class="sm:col-span-4">
-        <button
-          id="btn-run-ai"
-          type="button"
-          class="w-full rounded-xl bg-[#D92B2B] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
-        >
-          Criar pauta em 1 clique
-        </button>
-      </div>
-      <div class="sm:col-span-6">
-        <input
-          id="ai-sources"
-          type="text"
-          aria-label="Links de referência"
-          placeholder="Links de referência opcionais, separados por vírgula"
-          class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3.5 py-2 text-xs focus:border-black focus:bg-white focus:outline-none"
-        />
-      </div>
-      <div class="sm:col-span-6 flex flex-wrap items-center gap-4">
-        <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
-          <input id="ai-web-search" type="checkbox" checked class="h-4 w-4 rounded accent-[#D92B2B]" />
-          Pesquisar na web ao vivo
-        </label>
-        <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
-          <input id="ai-auto-cover" type="checkbox" checked class="h-4 w-4 rounded accent-[#D92B2B]" />
-          Gerar capa 16:9 automaticamente
-        </label>
-        <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
-          <input id="ai-mid-image" type="checkbox" class="h-4 w-4 rounded accent-[#D92B2B]" />
-          Gerar ilustração complementar
-        </label>
-        <label class="inline-flex items-center gap-2 text-xs font-semibold text-black/75 cursor-pointer">
-          <input id="ai-auto-schedule" type="checkbox" class="h-4 w-4 rounded accent-[#D92B2B]" />
-          Agendar se passar na revisão
-        </label>
-      </div>
-    </div>
     <p id="ai-status" role="status" class="hidden rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium"></p>
     <section id="editorial-recovery" hidden class="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
       <p class="font-semibold">Pautas pendentes de salvamento neste navegador</p>
       <ul id="editorial-recovery-list" class="space-y-2"></ul>
     </section>
-    <section id="editorial-report" hidden class="space-y-2 rounded-xl border border-black/10 bg-[#F5F5F7] p-4 text-sm">
-      <p id="editorial-summary" role="status" class="font-semibold"></p>
-      <ul id="editorial-findings" class="list-inside list-disc space-y-1 text-xs text-black/75"></ul>
+    <section id="editorial-report" hidden tabindex="-1" class="space-y-3 rounded-2xl border border-black/10 bg-[#F5F5F7] p-4 text-sm focus:outline-none">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <p id="editorial-summary" role="status" class="font-semibold"></p>
+        <a id="editorial-saved-link" hidden class="text-xs font-semibold underline">Abrir pauta salva</a>
+      </div>
+      <p id="editorial-next" class="text-xs text-black/65"></p>
+      <ol id="editorial-issues" class="space-y-2"></ol>
+      <details id="editorial-tips-wrap" hidden class="text-xs">
+        <summary class="cursor-pointer font-semibold">Sugestões da revisão automática (opcional)</summary>
+        <ul id="editorial-findings" class="mt-2 list-inside list-disc space-y-1 text-black/75"></ul>
+      </details>
       <details id="editorial-evidence-wrap" hidden class="text-xs">
         <summary class="cursor-pointer font-semibold">Afirmações ligadas a trechos das fontes</summary>
         <ul id="editorial-evidence" class="mt-2 list-inside list-disc space-y-1"></ul>
       </details>
-      <a id="editorial-saved-link" hidden class="text-xs font-semibold underline">Abrir pauta salva</a>
     </section>
   </section>
 
@@ -226,10 +251,18 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
   <!-- 2-Column Structured Editor + Live Google Semaphore -->
   <div class="mt-6 grid gap-6 lg:grid-cols-12 items-start">
     <!-- Left Column: Structured Content -->
-    <div class="space-y-6 lg:col-span-8">
+    <div class="min-w-0 space-y-6 lg:col-span-8">
+      <nav aria-label="Seções do editor" class="sticky top-[64px] z-30 -mx-1 flex gap-1.5 overflow-x-auto rounded-2xl border border-black/10 bg-white/90 p-1.5 text-xs font-semibold backdrop-blur [scrollbar-width:none]">
+        <a href="#sec-basics" class="shrink-0 rounded-xl px-3 py-1.5 text-black/65 hover:bg-black/5 hover:text-black">Título</a>
+        <a href="#sec-media" class="shrink-0 rounded-xl px-3 py-1.5 text-black/65 hover:bg-black/5 hover:text-black">Capa</a>
+        <a href="#sec-tldr" class="shrink-0 rounded-xl px-3 py-1.5 text-black/65 hover:bg-black/5 hover:text-black">3 pontos</a>
+        <a href="#sec-body" class="shrink-0 rounded-xl px-3 py-1.5 text-black/65 hover:bg-black/5 hover:text-black">Texto</a>
+        <a href="#sec-faq" class="shrink-0 rounded-xl px-3 py-1.5 text-black/65 hover:bg-black/5 hover:text-black">Perguntas</a>
+        <a href="#sec-meta" class="shrink-0 rounded-xl px-3 py-1.5 text-black/65 hover:bg-black/5 hover:text-black">Fontes e tags</a>
+      </nav>
       <!-- Basics -->
-      <section class="rounded-3xl border border-black/10 bg-white p-6 space-y-4">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">1. Identidade & SEO (H1 único)</h2>
+      <section id="sec-basics" class="scroll-mt-32 rounded-3xl border border-black/10 bg-white p-6 space-y-4">
+        <h2 class="text-sm font-bold tracking-tight text-[#1D1D1F]">1. Título e resumo</h2>
 
         <div class="grid gap-4 sm:grid-cols-3">
           <div>
@@ -256,7 +289,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-black/70">Título (H1 único · 50–85 chars)</label>
+          <label for="f-titulo" class="block text-xs font-semibold text-black/70">Título <span class="font-normal text-black/45">· 50 a 85 caracteres</span></label>
           <input
             id="f-titulo"
             type="text"
@@ -276,7 +309,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-black/70">Subtítulo / Meta Description (120–180 chars)</label>
+          <label for="f-subtitulo" class="block text-xs font-semibold text-black/70">Subtítulo <span class="font-normal text-black/45">· aparece no Google, 120 a 180 caracteres</span></label>
           <textarea
             id="f-subtitulo"
             rows="2"
@@ -286,7 +319,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-black/70">Resumo curto (Cards da Home e llms.txt)</label>
+          <label for="f-resumo" class="block text-xs font-semibold text-black/70">Resumo curto <span class="font-normal text-black/45">· 1 a 2 frases para os cards</span></label>
           <textarea
             id="f-resumo"
             rows="2"
@@ -297,9 +330,9 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       </section>
 
       <!-- Media: 16:9 Image + Optional Video -->
-      <section class="rounded-3xl border border-black/10 bg-white p-6 space-y-4">
+      <section id="sec-media" class="scroll-mt-32 rounded-3xl border border-black/10 bg-white p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">2. Capa 16:9 (Google Discover) & Vídeo</h2>
+          <h2 class="text-sm font-bold tracking-tight text-[#1D1D1F]">2. Capa e vídeo <span class="font-normal text-black/45">· imagem 16:9, mín. 1200 px</span></h2>
           <div class="flex flex-wrap items-center gap-2">
             <button
               id="btn-search-photo"
@@ -385,32 +418,32 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       </section>
 
       <!-- TL;DR (AIO / GEO) -->
-      <section class="rounded-3xl border border-black/10 bg-white p-6 space-y-3">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">3. O que você precisa saber (3 pontos · AIO / GEO)</h2>
+      <section id="sec-tldr" class="scroll-mt-32 rounded-3xl border border-black/10 bg-white p-6 space-y-3">
+        <h2 class="text-sm font-bold tracking-tight text-[#1D1D1F]">3. O que você precisa saber <span class="font-normal text-black/45">· 3 frases curtas</span></h2>
         <input id="f-tldr-0" type="text" placeholder="Ponto 1: tese principal em 1 frase direta" class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2 text-sm" />
         <input id="f-tldr-1" type="text" placeholder="Ponto 2: dado ou mudança prática" class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2 text-sm" />
         <input id="f-tldr-2" type="text" placeholder="Ponto 3: impacto para o leitor" class="w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2 text-sm" />
       </section>
 
       <!-- Sections H2 / H3 -->
-      <section class="rounded-3xl border border-black/10 bg-white p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">4. Corpo da Pauta (H2 + Subseções H3)</h2>
+      <section id="sec-body" class="scroll-mt-32 rounded-3xl border border-black/10 bg-white p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold tracking-tight text-[#1D1D1F]">4. Texto da matéria <span class="font-normal text-black/45">· abertura + seções com intertítulo</span></h2>
           <button
             id="btn-add-section"
             type="button"
             class="rounded-full bg-black/5 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-black/10 cursor-pointer"
           >
-            + Nova seção H2
+            + Nova seção
           </button>
         </div>
         <div id="sections-container" class="space-y-4"></div>
       </section>
 
       <!-- FAQs -->
-      <section class="rounded-3xl border border-black/10 bg-white p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">5. Perguntas Frequentes (FAQPage JSON-LD)</h2>
+      <section id="sec-faq" class="scroll-mt-32 rounded-3xl border border-black/10 bg-white p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold tracking-tight text-[#1D1D1F]">5. Perguntas frequentes <span class="font-normal text-black/45">· opcional</span></h2>
           <button
             id="btn-add-faq"
             type="button"
@@ -423,15 +456,15 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       </section>
 
       <!-- Sources, Tags, Author -->
-      <section class="rounded-3xl border border-black/10 bg-white p-6 space-y-4">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-black/50">6. Fontes (E-E-A-T), Tags & Autor</h2>
+      <section id="sec-meta" class="scroll-mt-32 rounded-3xl border border-black/10 bg-white p-6 space-y-4">
+        <h2 class="text-sm font-bold tracking-tight text-[#1D1D1F]">6. Fontes, tags e autor</h2>
         <div class="grid gap-4 sm:grid-cols-2">
           <div>
             <label class="block text-xs font-semibold text-black/70">Tags (separadas por vírgula)</label>
             <input id="f-tags" type="text" placeholder="IA, AGENTES, PRODUTIVIDADE, MCP" class="mt-1 w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2 text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-black/70">Fontes primárias (1 URL por linha)</label>
+            <label for="f-sources" class="block text-xs font-semibold text-black/70">Fontes consultadas <span class="font-normal text-black/45">· 1 link por linha</span></label>
             <textarea id="f-sources" rows="2" placeholder="https://..." class="mt-1 w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3.5 py-2 text-xs"></textarea>
           </div>
           <div>
@@ -447,7 +480,16 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     </div>
 
     <!-- Right Sticky Column: Live Google Semaphore + Discover Preview + Internal Links -->
-    <aside class="space-y-5 lg:col-span-4 lg:sticky lg:top-20">
+    <aside class="contents lg:block lg:space-y-5 lg:col-span-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+      <!-- Actionable blockers from the automatic review -->
+      <div id="issues-card" hidden class="order-first rounded-3xl lg:order-none border border-red-200 bg-white p-5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold tracking-tight text-[#1D1D1F]">Pendências para publicar</h2>
+          <span id="issues-count" class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700">0</span>
+        </div>
+        <p class="mt-1 text-[11px] text-black/55">Clique em “Ir para o campo” ou use a correção automática. Os itens somem quando resolvidos.</p>
+        <ol id="issues-side" class="mt-3 space-y-2"></ol>
+      </div>
       <!-- Live Google Quality Gate -->
       <div class="rounded-3xl border border-black/10 bg-white p-5">
         <div class="flex items-center justify-between">
@@ -522,6 +564,8 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       )}
     </aside>
   </div>
+
+  <div class="h-20 sm:hidden" aria-hidden="true"></div>
 
   <script define:vars={{ initialPauta, editId, publishedLinks, rhythm }}>
     const AI_CLICHES = [
@@ -604,13 +648,14 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       container.innerHTML = sectionsState
         .map(
           (sec, idx) => `
-        <div class="rounded-2xl border border-black/10 bg-[#F5F5F7]/70 p-4 space-y-3" data-sec="${idx}">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-black/45">Seção H2 #${idx + 1}</span>
+        <div id="body-sec-${idx}" class="scroll-mt-32 rounded-2xl border ${idx === 0 ? 'border-[#D92B2B]/25 bg-[#D92B2B]/[0.03]' : 'border-black/10 bg-[#F5F5F7]/70'} p-4 space-y-3" data-sec="${idx}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider ${idx === 0 ? 'text-[#D92B2B]' : 'text-black/45'}">${idx === 0 ? 'Abertura da matéria' : `Seção ${idx}`}</span>
             <button type="button" data-remove-sec="${idx}" class="text-xs font-semibold text-red-600 hover:underline cursor-pointer">Remover</button>
           </div>
-          <input type="text" data-sec-field="heading" data-idx="${idx}" value="${escHtml(sec.heading)}" placeholder="Título H2 desta seção" class="w-full rounded-xl border border-black/15 bg-white px-3 py-2 text-sm font-semibold" />
-          <textarea rows="4" data-sec-field="paragraphs" data-idx="${idx}" placeholder="Parágrafos da seção (separe parágrafos com uma linha em branco)" class="w-full rounded-xl border border-black/15 bg-white px-3 py-2 text-sm">${escHtml((sec.paragraphs || []).join('\n\n'))}</textarea>
+          ${idx === 0 ? `<p class="text-[11px] leading-relaxed text-black/60">Os primeiros parágrafos, antes de qualquer intertítulo. Conte o fato principal e por que importa para o leitor. ${sec.heading ? '<strong class="text-red-700">Apague o intertítulo abaixo: a abertura não pode ter um.</strong>' : ''}</p>` : ''}
+          <input type="text" data-sec-field="heading" data-idx="${idx}" value="${escHtml(sec.heading)}" placeholder="${idx === 0 ? 'Deixe vazio (a abertura não tem intertítulo)' : 'Intertítulo (H2) desta seção'}" class="w-full rounded-xl border ${idx === 0 && sec.heading ? 'border-red-400' : 'border-black/15'} bg-white px-3 py-2 text-sm font-semibold" />
+          <textarea rows="${idx === 0 ? 5 : 4}" data-sec-field="paragraphs" data-idx="${idx}" placeholder="Parágrafos da seção (separe parágrafos com uma linha em branco)" class="w-full rounded-xl border border-black/15 bg-white px-3 py-2 text-sm">${escHtml((sec.paragraphs || []).join('\n\n'))}</textarea>
 
           <div class="space-y-2 pl-3 border-l-2 border-black/10">
             ${(sec.subsections || [])
@@ -665,6 +710,9 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
           }
           updateQuality();
         });
+        if (el.dataset.secField === 'heading' && el.dataset.idx === '0') {
+          el.addEventListener('change', () => renderSections());
+        }
       });
 
       container.querySelectorAll('[data-sub-field]').forEach((el) => {
@@ -835,6 +883,296 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       };
     };
 
+    // ---- Pendências acionáveis: onde fica, como resolver e correção em 1 clique ----
+    const issuesKey = (id) => `op_issues_${id}`;
+    let activeIssues = { blockers: [], tips: [], ack: [] };
+    const emptySection = () => ({ heading: '', paragraphs: [], subsections: [], quote: '', calloutText: '', bullets: '' });
+    const sourceList = () => $('f-sources').value.split(/[\n,]+/).map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u));
+    const bodyText = () => sectionsState.flatMap((sec) => [
+      ...(sec.paragraphs || []), ...(sec.subsections || []).flatMap((sub) => sub.paragraphs || []), sec.bullets || '', sec.calloutText || '',
+    ]).join('\n');
+    const citesSource = () => {
+      const text = bodyText();
+      return sourceList().some((url) => text.includes(`](${url}`) || text.includes(`](${url.replace(/\/$/, '')}`));
+    };
+    const bodyStats = () => {
+      const text = [bodyText(), ...sectionsState.map((sec) => sec.heading || '')].join(' ');
+      return { words: text.split(/\s+/).filter(Boolean).length, h2: sectionsState.filter((sec) => sec.heading?.trim()).length };
+    };
+
+    const ISSUE_GUIDE = [
+      {
+        test: /abertura antes do primeiro intertítulo/i, where: 'Texto da matéria › Abertura', target: 'body-sec-0',
+        how: 'A matéria precisa começar com 1 ou 2 parágrafos sem intertítulo. Deixe vazio o intertítulo da “Abertura da matéria” e conte ali o fato principal.',
+        fix: 'opening', fixLabel: 'Criar abertura automaticamente',
+        resolved: () => !sectionsState[0]?.heading?.trim() && (sectionsState[0]?.paragraphs || []).some((p) => p.trim()),
+      },
+      {
+        test: /travess/i, where: 'Todo o texto', target: 'sec-body',
+        how: 'Troque os travessões (— ou –) por vírgula, dois-pontos ou ponto final.',
+        fix: 'dashes', fixLabel: 'Remover travessões', resolved: () => !/[—–]/.test(JSON.stringify(collectPayload())),
+      },
+      {
+        test: /Nenhuma fonte externa/i, where: 'Fontes, tags e autor › Fontes consultadas', target: 'f-sources',
+        how: 'Cole pelo menos 1 link de fonte confiável (site oficial, veículo ou estudo), um por linha. Depois cite esse link no texto.',
+        resolved: () => sourceList().length > 0,
+      },
+      {
+        test: /Cite no texto apenas links/i, where: 'Texto da matéria', target: 'body-sec-0',
+        how: 'Coloque, no meio de um parágrafo, um link no formato [Nome da fonte](https://...) com um endereço da lista de Fontes. Apague links que não estejam na lista.',
+        fix: 'cite', fixLabel: 'Citar a 1ª fonte na abertura', resolved: () => citesSource(),
+      },
+      {
+        test: /descrição alternativa/i, where: 'Capa e vídeo › Texto alternativo', target: 'f-imagem-alt',
+        how: 'Descreva a cena da capa em uma frase (mínimo 15 caracteres), como se explicasse a imagem para quem não a vê.',
+        fix: 'alt', fixLabel: 'Preencher a partir do título', resolved: () => $('f-imagem-alt').value.trim().length >= 15,
+      },
+      {
+        test: /capa/i, where: 'Capa e vídeo', target: 'sec-media',
+        how: 'Clique em “Gerar capa 16:9 com IA” ou suba uma imagem horizontal (16:9) com pelo menos 1200 px de largura.',
+        fix: 'cover', fixLabel: 'Gerar capa agora', resolved: () => Boolean($('f-imagem-url').value.trim()),
+      },
+      {
+        test: /revisão (editorial )?automática|aprovação automática|revisão automática válida/i, where: 'Revisão automática', target: 'ai-bar',
+        how: 'A IA de revisão não respondeu a tempo. Gere a pauta de novo ou leia o texto, confira com as fontes e marque “Já conferi”.', manual: true,
+      },
+      {
+        test: /gancho/i, where: 'Título e abertura', target: 'f-titulo',
+        how: 'Deixe claro no título e no 1º parágrafo o fato concreto e o que muda para o leitor (para quem, quanto, quando).', manual: true,
+      },
+      {
+        test: /promessa/i, where: 'Título', target: 'f-titulo',
+        how: 'O texto precisa provar o que o título promete. Ajuste o título ao que as fontes confirmam ou acrescente no texto o trecho que sustenta a promessa, com link.', manual: true,
+      },
+      {
+        test: /acrescentar informação/i, where: 'Texto da matéria', target: 'sec-body',
+        how: 'Acrescente algo que as fontes não dizem: impacto no Brasil, exemplo prático, comparação ou passo a passo.', manual: true,
+      },
+      {
+        test: /sequência clara/i, where: 'Texto da matéria', target: 'sec-body',
+        how: 'Corte parágrafos repetidos e garanta que cada seção traga uma informação nova.', manual: true,
+      },
+      {
+        test: /conferência|alegações|número do título/i, where: 'Título e texto', target: 'f-titulo',
+        how: 'Confira números, preços e datas com as fontes. Ajuste ou remova o que não aparece nelas.', manual: true,
+      },
+      {
+        test: /título parecido/i, where: 'Título', target: 'f-titulo',
+        how: 'Já existe uma matéria parecida. Mude o ângulo ou atualize a pauta antiga.', manual: true,
+      },
+      {
+        test: /Título muito curto/i, where: 'Título e resumo › Título', target: 'f-titulo',
+        how: 'Escreva um título com 50 a 85 caracteres.', resolved: () => $('f-titulo').value.trim().length >= 15,
+      },
+      {
+        test: /Subtítulo/i, where: 'Título e resumo › Subtítulo', target: 'f-subtitulo',
+        how: 'Escreva um subtítulo com 120 a 180 caracteres.', resolved: () => $('f-subtitulo').value.trim().length >= 30,
+      },
+      {
+        test: /Conteúdo muito curto/i, where: 'Texto da matéria', target: 'sec-body',
+        how: 'Para publicar, o texto precisa de pelo menos 250 palavras e 1 seção com intertítulo.',
+        resolved: () => { const st = bodyStats(); return st.words >= 250 && st.h2 >= 1; },
+      },
+    ];
+    const guideFor = (message) => ISSUE_GUIDE.find((g) => g.test.test(message)) || {
+      where: '', target: null, how: 'Revise este ponto, corrija o texto e salve de novo.', manual: true,
+    };
+
+    const flashTarget = (el) => {
+      el.classList.add('ring-2', 'ring-[#D92B2B]', 'ring-offset-2');
+      setTimeout(() => el.classList.remove('ring-2', 'ring-[#D92B2B]', 'ring-offset-2'), 1800);
+    };
+    const goToTarget = (id) => {
+      const el = id && $(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const field = el.matches('input, textarea, select') ? el : el.querySelector('input, textarea, select');
+      setTimeout(() => field?.focus({ preventScroll: true }), 350);
+      flashTarget(el);
+    };
+
+    const ISSUE_FIXES = {
+      opening: () => {
+        const first = sectionsState[0];
+        const fallback = $('f-resumo').value.trim() || $('f-subtitulo').value.trim();
+        const paras = (first?.paragraphs || []).filter((p) => p.trim());
+        if (!first) {
+          if (!fallback) return goToTarget('f-resumo');
+          sectionsState.unshift({ ...emptySection(), paragraphs: [fallback] });
+        } else if (first.heading?.trim()) {
+          if (paras.length >= 2) {
+            sectionsState.splice(0, 1, { ...emptySection(), paragraphs: [paras[0]] }, { ...first, paragraphs: paras.slice(1) });
+          } else if (fallback) {
+            sectionsState.unshift({ ...emptySection(), paragraphs: [fallback] });
+          } else {
+            return goToTarget('f-resumo');
+          }
+        } else if (!paras.length) {
+          if (!fallback) return goToTarget('body-sec-0');
+          first.paragraphs = [fallback];
+        }
+        renderSections();
+        updateQuality();
+        goToTarget('body-sec-0');
+      },
+      dashes: () => {
+        const clean = (value) => typeof value === 'string'
+          ? value.replace(/(\d)\s*[–—]\s*(\d)/g, '$1 a $2').replace(/\s*[—–]\s*/g, ', ')
+          : value;
+        const deep = (value) => Array.isArray(value) ? value.map(deep)
+          : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deep(v)]))
+            : clean(value);
+        ['f-titulo', 'f-subtitulo', 'f-resumo', 'f-imagem-alt', 'f-tldr-0', 'f-tldr-1', 'f-tldr-2'].forEach((id) => { $(id).value = clean($(id).value); });
+        sectionsState = deep(sectionsState);
+        faqsState = deep(faqsState);
+        renderSections();
+        renderFaqs();
+        updateQuality();
+      },
+      cite: () => {
+        const url = sourceList()[0];
+        if (!url) return goToTarget('f-sources');
+        let host = url;
+        try { host = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+        if (!sectionsState.length) sectionsState.push(emptySection());
+        const first = sectionsState[0];
+        const paras = (first.paragraphs || []).filter((p) => p.trim());
+        const note = `Os detalhes estão em [${host}](${url}).`;
+        if (paras.length) paras[paras.length - 1] = `${paras[paras.length - 1]} ${note}`;
+        else paras.push(note);
+        first.paragraphs = paras;
+        renderSections();
+        updateQuality();
+        goToTarget('body-sec-0');
+      },
+      alt: () => {
+        const title = $('f-titulo').value.trim();
+        if (!title) return goToTarget('f-titulo');
+        $('f-imagem-alt').value = `Ilustração editorial sobre ${title.charAt(0).toLowerCase()}${title.slice(1)}`.slice(0, 180);
+        updateQuality();
+        goToTarget('f-imagem-alt');
+      },
+      cover: () => {
+        goToTarget('sec-media');
+        $('btn-gen-cover')?.click();
+      },
+    };
+
+    const persistIssues = () => {
+      if (!currentEditId) return;
+      try {
+        if (activeIssues.blockers.length || activeIssues.tips.length) {
+          localStorage.setItem(issuesKey(currentEditId), JSON.stringify(activeIssues));
+        } else {
+          localStorage.removeItem(issuesKey(currentEditId));
+        }
+      } catch {}
+    };
+    const storeIssuesFor = (id, blockers, tips = []) => {
+      if (!id) return;
+      try {
+        if (blockers.length || tips.length) localStorage.setItem(issuesKey(id), JSON.stringify({ blockers, tips, ack: [] }));
+        else localStorage.removeItem(issuesKey(id));
+      } catch {}
+    };
+    const setIssues = (blockers, tips = []) => {
+      activeIssues = { blockers: [...new Set(blockers.filter(Boolean))], tips: [...new Set(tips.filter(Boolean))], ack: [] };
+      persistIssues();
+      renderIssues();
+    };
+    const openIssues = () => activeIssues.blockers.filter((message) => {
+      if (activeIssues.ack.includes(message)) return false;
+      const guide = guideFor(message);
+      try { return !(guide.resolved && guide.resolved()); } catch { return true; }
+    });
+
+    const issueItem = (message) => {
+      const guide = guideFor(message);
+      const li = document.createElement('li');
+      li.className = 'rounded-xl border border-red-200 bg-white p-3';
+      const title = document.createElement('p');
+      title.className = 'flex gap-2 text-xs font-semibold text-[#1D1D1F]';
+      title.innerHTML = '<span aria-hidden="true" class="mt-0.5 text-red-600">⚠</span>';
+      const text = document.createElement('span');
+      text.innerHTML = '<span class="sr-only">Pendência: </span>';
+      text.append(message);
+      title.append(text);
+      li.append(title);
+      if (guide.where) {
+        const where = document.createElement('p');
+        where.className = 'mt-1 pl-5 text-[11px] text-black/50';
+        where.textContent = `Onde: ${guide.where}`;
+        li.append(where);
+      }
+      const how = document.createElement('p');
+      how.className = 'mt-1 pl-5 text-[11px] leading-relaxed text-black/75';
+      how.innerHTML = '<strong>Como resolver: </strong>';
+      how.append(guide.how);
+      li.append(how);
+      const actions = document.createElement('div');
+      actions.className = 'mt-2 flex flex-wrap gap-1.5 pl-5';
+      const button = (label, cls, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `rounded-full px-3 py-1 text-[11px] font-semibold cursor-pointer ${cls}`;
+        b.textContent = label;
+        b.addEventListener('click', onClick);
+        actions.append(b);
+      };
+      if (guide.fix && ISSUE_FIXES[guide.fix]) {
+        button(`✦ ${guide.fixLabel}`, 'bg-[#D92B2B] text-white hover:opacity-90', () => ISSUE_FIXES[guide.fix]());
+      }
+      if (guide.target) button('Ir para o campo →', 'border border-black/15 bg-white text-[#1D1D1F] hover:bg-black/5', () => goToTarget(guide.target));
+      if (guide.manual) {
+        button('✓ Já conferi', 'border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100', () => {
+          activeIssues.ack = [...new Set([...activeIssues.ack, message])];
+          persistIssues();
+          renderIssues();
+        });
+      }
+      li.append(actions);
+      return li;
+    };
+
+    const renderIssues = () => {
+      const open = openIssues();
+      const card = $('issues-card');
+      const hasHistory = activeIssues.blockers.length > 0;
+      card.hidden = !hasHistory;
+      $('issues-count').textContent = String(open.length);
+      $('issues-count').className = `rounded-full px-2.5 py-0.5 text-xs font-bold ${open.length ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'}`;
+      card.classList.toggle('border-red-200', open.length > 0);
+      card.classList.toggle('border-emerald-200', open.length === 0);
+      const side = $('issues-side');
+      if (open.length) {
+        side.replaceChildren(...open.map(issueItem));
+      } else {
+        const done = document.createElement('li');
+        done.className = 'rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800';
+        done.textContent = 'Tudo resolvido. Salve e use “Agendar” ou “Publicar agora”.';
+        side.replaceChildren(done);
+      }
+      const reportList = $('editorial-issues');
+      if (reportList) reportList.replaceChildren(...open.map(issueItem));
+      const next = $('editorial-next');
+      if (next) {
+        next.textContent = open.length
+          ? `${open.length} ${open.length === 1 ? 'pendência impede' : 'pendências impedem'} o agendamento. Resolva abaixo; cada item mostra onde fica e como corrigir.`
+          : hasHistory ? 'Todas as pendências foram resolvidas. Salve e agende.' : '';
+      }
+    };
+
+    const restoreIssues = () => {
+      if (!currentEditId) return;
+      try {
+        const stored = JSON.parse(localStorage.getItem(issuesKey(currentEditId)) || 'null');
+        if (stored && Array.isArray(stored.blockers)) {
+          activeIssues = { blockers: stored.blockers, tips: stored.tips || [], ack: stored.ack || [] };
+        }
+      } catch {}
+      renderIssues();
+    };
+
     const updateQuality = () => {
       const p = collectPayload();
       const parts = [p.titulo, p.subtitulo, p.resumo_curto, ...p.tldr];
@@ -907,6 +1245,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
 
       $('prev-title').textContent = p.titulo || 'Seu título de capa aparece aqui...';
       if (p.imagem_url) $('prev-img').src = p.imagem_url;
+      renderIssues();
       saveLocalAutosave();
     };
 
@@ -958,6 +1297,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
 
     const resetEditorForm = () => {
       draftVersion++;
+      activeIssues = { blockers: [], tips: [], ack: [] };
       clearLocalAutosave();
       currentEditId = null;
       pendingProductionId = null;
@@ -1009,7 +1349,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       updateQuality();
     });
     $('f-slug').addEventListener('input', () => { slugTouched = true; });
-    ['f-subtitulo', 'f-resumo', 'f-imagem-url', 'f-imagem-alt', 'f-tldr-0', 'f-tldr-1', 'f-tldr-2', 'f-tags'].forEach((id) => {
+    ['f-subtitulo', 'f-resumo', 'f-imagem-url', 'f-imagem-alt', 'f-tldr-0', 'f-tldr-1', 'f-tldr-2', 'f-tags', 'f-sources'].forEach((id) => {
       $(id).addEventListener('input', updateQuality);
     });
 
@@ -1433,18 +1773,18 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       const box = $('editorial-report');
       const summary = $('editorial-summary');
       const saveLink = $('editorial-saved-link');
-      const list = $('editorial-findings');
-      const items = [
+      const tips = [
         ...(result.review?.revised ? ['O texto foi reescrito após a primeira revisão.'] : []),
-        ...result.blockers,
         ...result.warnings,
         ...(result.blockers.length ? result.review?.prioridades || [] : []),
       ];
-      list.replaceChildren(...items.map((message) => {
+      const list = $('editorial-findings');
+      list.replaceChildren(...tips.map((message) => {
         const li = document.createElement('li');
         li.textContent = message;
         return li;
       }));
+      $('editorial-tips-wrap').hidden = !tips.length;
       const confirmed = result.review?.evidence?.filter((item) => item.confirmed) || [];
       const evidence = $('editorial-evidence');
       evidence.replaceChildren(...confirmed.map((item) => {
@@ -1468,11 +1808,13 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       summary.textContent = result.error
         ? `Pauta produzida, mas não foi salva. ${result.error}`
         : result.saved?.scheduled
-          ? `Pauta agendada · ${result.saved.scheduledLabel}`
+          ? `✅ Pauta agendada · ${result.saved.scheduledLabel}`
           : result.saved?.pauta?.status === 'published'
-            ? 'Pauta publicada'
-            : result.blockers.length ? 'Rascunho salvo com pendências' : 'Rascunho revisado e salvo';
+            ? '✅ Pauta publicada'
+            : result.blockers.length ? '📝 Rascunho salvo. Falta pouco para agendar.' : '✅ Rascunho revisado e salvo. Pode agendar.';
+      box.className = `space-y-3 rounded-2xl border p-4 text-sm focus:outline-none ${result.blockers.length || result.error ? 'border-amber-200 bg-amber-50/60' : 'border-emerald-200 bg-emerald-50/60'}`;
       box.hidden = false;
+      if (id) storeIssuesFor(id, result.blockers, result.review?.prioridades || []);
     };
 
     const setGenerationControls = (disabled) => {
@@ -1499,6 +1841,8 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         displayEditorialReview(result);
         status.textContent = '';
         status.classList.add('hidden');
+        $('editorial-report').focus({ preventScroll: true });
+        $('editorial-report').scrollIntoView({ behavior: 'smooth', block: 'start' });
         if (canHydrateEditor && draftVersion === initialVersion && JSON.stringify(collectPayload()) === originalForm) {
           hydrateForm({ ...result.draft, ...result.saved?.pauta });
           if (result.saved?.pauta?.id) {
@@ -1510,11 +1854,19 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
             pendingProductionId = result.draft.production_id;
             saveLocalAutosave();
           }
+          setIssues(result.blockers, result.review?.prioridades || []);
         }
+        renderIssues();
         return Boolean(result.saved);
       } catch (error) {
-        status.textContent = error.message || 'Erro inesperado ao produzir a pauta.';
-        status.className = 'rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800';
+        status.className = 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800';
+        status.textContent = `Não deu certo desta vez: ${error.message || 'erro inesperado ao produzir a pauta.'}`;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'rounded-full bg-red-700 px-3 py-1 text-[11px] font-semibold text-white hover:bg-red-800 cursor-pointer';
+        retry.textContent = '↻ Tentar de novo';
+        retry.addEventListener('click', () => runFullGeneration(input));
+        status.append(retry);
         return false;
       } finally {
         hideWorkingPill();
@@ -1558,7 +1910,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         .map((item, idx) => {
           const isUsed = usedSet.has(idx);
           const customStatus = statusMap[String(idx)] || (isUsed ? '✓ Já gerada' : '');
-          const isWarn = customStatus.startsWith('⚠');
+          const isWarn = customStatus.startsWith('⚠') || customStatus.includes('pendênc');
           return `
           <div class="flex flex-col justify-between rounded-2xl border ${isWarn ? 'border-amber-200 bg-amber-50/40' : isUsed ? 'border-emerald-200 bg-emerald-50/40' : 'border-black/10 bg-[#F5F5F7]/70'} p-4 space-y-2.5">
             <div>
@@ -1573,6 +1925,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
               <p class="mt-1 text-[11px] leading-relaxed text-black/65">${escHtml(item.angulo)}</p>
               <p class="mt-1 text-[10px] text-black/45">${escHtml(item.motivo)}</p>
             </div>
+            ${cache.savedIdByIndex?.[String(idx)] ? `<a href="/admin/editor?id=${encodeURIComponent(cache.savedIdByIndex[String(idx)])}" class="block w-full rounded-xl border ${customStatus.includes('pendênc') ? 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200' : 'border-black/15 bg-white text-[#1D1D1F] hover:bg-black/5'} px-3 py-2 text-center text-xs font-semibold">${customStatus.includes('pendênc') ? 'Abrir e resolver pendências →' : 'Abrir pauta →'}</a>` : ''}
             <button
               type="button"
               data-pick-trend="${idx}"
@@ -1607,6 +1960,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
             sourceUrls: chosen.source_urls || [],
           }).then((saved) => {
             if (!saved) return;
+            if (currentEditId) updatedCache.savedIdByIndex = { ...(updatedCache.savedIdByIndex || {}), [String(idx)]: currentEditId };
             saveTrendsCache(updatedCache);
             renderTrendsList(updatedCache);
           });
@@ -1660,22 +2014,34 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
           const labelStep = `Lote ${step + 1}/${pendingIndexes.length}`;
 
           try {
-            const result = await producePauta({
-              topic: `${item.titulo}. ${item.angulo}`, trilha: item.trilha, foco: item.foco,
-              sourceUrls: item.source_urls || [], schedule: true,
-              progress: (message) => {
-                st.textContent = `${labelStep} · ${message}`;
-                showWorkingPill(st.textContent);
-              },
-            });
-            if (!result.saved) throw new Error(result.error || 'Erro ao salvar');
+            let result;
+            for (let attempt = 1; attempt <= 2; attempt++) {
+              try {
+                result = await producePauta({
+                  topic: `${item.titulo}. ${item.angulo}`, trilha: item.trilha, foco: item.foco,
+                  sourceUrls: item.source_urls || [], schedule: true,
+                  progress: (message) => {
+                    st.textContent = `${labelStep}${attempt > 1 ? ' · 2ª tentativa' : ''} · ${message}`;
+                    showWorkingPill(st.textContent);
+                  },
+                });
+                if (!result.saved) throw new Error(result.error || 'Erro ao salvar');
+                break;
+              } catch (error) {
+                if (attempt === 2 || batchAbortRequested) throw error;
+              }
+            }
             workingCache.usedIndexes = Array.from(new Set([...workingCache.usedIndexes, idx]));
+            workingCache.savedIdByIndex = { ...(workingCache.savedIdByIndex || {}), [String(idx)]: result.saved.pauta?.id };
             if (result.saved.scheduled) {
               scheduledOk++;
               workingCache.statusByIndex[String(idx)] = `Agendada · ${result.saved.scheduledLabel}`;
             } else {
               savedAsDraft++;
-              workingCache.statusByIndex[String(idx)] = `Rascunho · ${result.blockers[0] || 'Revisar'}`;
+              const pending = result.blockers.length;
+              workingCache.statusByIndex[String(idx)] = pending
+                ? `Rascunho · ${pending} ${pending === 1 ? 'pendência' : 'pendências'}`
+                : 'Rascunho · pronto para agendar';
             }
           } catch (error) {
             failedCount++;
@@ -1710,7 +2076,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       const btn = $('btn-discover-trends');
       const st = $('ai-status');
       setGenerationControls(true);
-      btn.textContent = 'Pesquisando tendências de hoje...';
+      btn.textContent = 'Pesquisando ideias de hoje...';
       st.textContent = 'Buscando o que está em alta hoje em IA, Tecnologia, Segurança e Negócios na linha editorial do OlhaPauta...';
       st.className = 'rounded-xl bg-black/[0.04] px-3.5 py-2.5 text-xs font-medium text-black/75';
       showWorkingPill('Pesquisando o que está em alta hoje...');
@@ -1741,7 +2107,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
       } finally {
         hideWorkingPill();
         setGenerationControls(false);
-        btn.textContent = 'Buscar sugestões';
+        btn.textContent = '💡 Ver ideias do dia';
       }
     });
 
@@ -1805,11 +2171,13 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
 
       if (res.status === 422 && data.blockers) {
         const msg = data.blockers.join(' | ');
+        setIssues([...activeIssues.blockers, ...data.blockers], activeIssues.tips);
         if (confirm(`Quality Gate encontrou pendências:\n\n- ${data.blockers.join('\n- ')}\n\nDeseja continuar mesmo assim?`)) {
           return savePauta(statusOverride, true, scheduledAt);
         }
         fb.className = 'mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800';
-        fb.textContent = `Bloqueado pelo Quality Gate: ${msg}`;
+        fb.textContent = `Ainda há ${data.blockers.length} ${data.blockers.length === 1 ? 'pendência' : 'pendências'} para publicar. Veja em “Pendências para publicar”, com o caminho de cada correção.`;
+        $('issues-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
 
@@ -1951,5 +2319,25 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         hasUnsavedChanges = false;
       }
     }
+    restoreIssues();
+
+    const refreshAiOptionsSummary = () => {
+      const on = [
+        $('ai-web-search').checked && 'pesquisa web',
+        $('ai-auto-cover').checked && 'capa automática',
+        $('ai-mid-image').checked && 'ilustração',
+        $('ai-auto-schedule').checked && 'agendamento automático',
+        $('ai-sources').value.trim() && 'links de referência',
+      ].filter(Boolean);
+      $('ai-options-summary').textContent = on.length ? `· ${on.join(', ')}` : '· nenhuma ativa';
+    };
+    ['ai-web-search', 'ai-auto-cover', 'ai-mid-image', 'ai-auto-schedule', 'ai-sources'].forEach((id) => {
+      $(id).addEventListener('input', refreshAiOptionsSummary);
+      $(id).addEventListener('change', refreshAiOptionsSummary);
+    });
+    refreshAiOptionsSummary();
+    $('ai-topic').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !$('btn-run-ai').disabled) $('btn-run-ai').click();
+    });
   </script>
 </AdminLayout>

@@ -80,6 +80,35 @@ export function editorialText(draft: Partial<PautaPayload>) {
   };
 }
 
+type DraftSection = { heading?: string; paragraphs?: string[] } & Record<string, unknown>;
+
+// Guarantees the body opens with an unheaded section (the "abertura"). Models often
+// start straight with an H2; instead of blocking the draft, move the first paragraph
+// (or the short summary) above the first heading.
+export function ensureOpening<T extends { conteudo: DraftSection[]; resumo_curto?: string; subtitulo?: string }>(draft: T): T {
+  const sections = draft.conteudo ?? [];
+  const first = sections[0];
+  if (!first) return draft;
+  const firstParagraphs = (first.paragraphs ?? []).filter((p) => p.trim());
+  if (!first.heading?.trim() && firstParagraphs.length) return draft;
+  if (!first.heading?.trim()) {
+    // Unheaded but empty: fill it with the short summary.
+    const fallback = draft.resumo_curto?.trim() || draft.subtitulo?.trim();
+    if (!fallback) return draft;
+    return { ...draft, conteudo: [{ ...first, paragraphs: [fallback] }, ...sections.slice(1)] };
+  }
+  if (firstParagraphs.length >= 2) {
+    const [opening, ...rest] = firstParagraphs;
+    return {
+      ...draft,
+      conteudo: [{ heading: '', paragraphs: [opening] }, { ...first, paragraphs: rest }, ...sections.slice(1)],
+    };
+  }
+  const fallback = draft.resumo_curto?.trim() || draft.subtitulo?.trim();
+  if (!fallback) return draft;
+  return { ...draft, conteudo: [{ heading: '', paragraphs: [fallback] }, ...sections] };
+}
+
 export function reviewDraft(
   draft: Partial<PautaPayload>,
   sources: SourceEvidence[],
