@@ -1,4 +1,6 @@
 ---
+import { imageSrcset, imageVariant } from '../lib/image-variants';
+import { SOCIAL_PROFILES } from '../data/site';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { TRILHAS } from '../data/pautas';
 import { fetchPublishedPautas } from '../lib/supabase';
@@ -29,6 +31,8 @@ const homeJsonLd = {
       '@id': 'https://olhapauta.com.br/#organization',
       name: 'OlhaPauta',
       url: 'https://olhapauta.com.br',
+      email: 'contato@olhapauta.com.br',
+      ...(SOCIAL_PROFILES.length ? { sameAs: SOCIAL_PROFILES } : {}),
       logo: {
         '@type': 'ImageObject',
         url: 'https://olhapauta.com.br/images/logo-olhapauta.webp',
@@ -42,6 +46,7 @@ const homeJsonLd = {
       url: 'https://olhapauta.com.br',
       name: 'OlhaPauta',
       inLanguage: 'pt-BR',
+      description: 'Publicação editorial brasileira sobre Inteligência Artificial, Tecnologia, Segurança, Negócios e Guias práticos.',
       publisher: { '@id': 'https://olhapauta.com.br/#organization' },
     },
     {
@@ -64,6 +69,7 @@ const homeJsonLd = {
   ogImage={heroPauta.imagem.url}
   canonicalPath="/"
   jsonLd={homeJsonLd}
+  preloadImage={{ src: heroPauta.imagem.url, srcset: imageSrcset(heroPauta.imagem.url), sizes: '(min-width: 1024px) 640px, 100vw' }}
 >
   <!-- Apple Newsroom Style Canvas (#F5F5F7 light / #0C0D10 dark with elevated crisp cards) -->
   <div class="bg-[var(--color-surface)] dark:bg-[#0D0E11] transition-colors duration-200">
@@ -82,6 +88,8 @@ const homeJsonLd = {
           <div class="lg:col-span-7 overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
             <img
               src={heroPauta.imagem.url}
+              srcset={imageSrcset(heroPauta.imagem.url)}
+              sizes="(min-width: 1024px) 640px, 100vw"
               alt={heroPauta.imagem.alt}
               title={heroPauta.titulo}
               width="1600"
@@ -128,6 +136,8 @@ const homeJsonLd = {
                 <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
                   <img
                     src={pauta.imagem.url}
+                    srcset={imageSrcset(pauta.imagem.url)}
+                    sizes="(min-width: 768px) 480px, 100vw"
                     alt={pauta.imagem.alt}
                     title={pauta.titulo}
                     width="1200"
@@ -173,6 +183,8 @@ const homeJsonLd = {
                 <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
                   <img
                     src={pauta.imagem.url}
+                    srcset={imageSrcset(pauta.imagem.url)}
+                    sizes="(min-width: 768px) 300px, 100vw"
                     alt={pauta.imagem.alt}
                     title={pauta.titulo}
                     width="800"
@@ -216,10 +228,11 @@ const homeJsonLd = {
         </h2>
 
         <!-- Filter Pills -->
-        <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Filtrar pautas por tema">
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar pautas por tema">
           <button
             type="button"
             data-filter="all"
+            aria-pressed="true"
             class="filter-btn active rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)] dark:bg-[var(--color-dark-ink)] dark:text-[var(--color-dark-paper)] dark:border-[var(--color-dark-ink)]"
           >
             Todas
@@ -229,6 +242,7 @@ const homeJsonLd = {
               type="button"
               id={`pautas-${trilha.slug}`}
               data-filter={trilha.slug}
+              aria-pressed="false"
               class="filter-btn rounded-full px-3.5 py-1.5 text-xs font-medium border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)] hover:border-[var(--color-ink)] dark:hover:border-[var(--color-dark-ink)] transition-colors cursor-pointer"
             >
               {trilha.nome}
@@ -251,7 +265,7 @@ const homeJsonLd = {
             >
               <div class="h-[88px] w-[124px] shrink-0 overflow-hidden rounded-xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)]">
                 <img
-                  src={pauta.imagem.url}
+                  src={imageVariant(pauta.imagem.url, 400)}
                   alt={pauta.imagem.alt}
                   title={pauta.titulo}
                   width="248"
@@ -359,9 +373,11 @@ const homeJsonLd = {
           const filter = btn.getAttribute('data-filter');
 
           buttons.forEach((b) => {
+            b.setAttribute('aria-pressed', 'false');
             b.classList.remove(...activeClasses);
             b.classList.add(...inactiveClasses);
           });
+          btn.setAttribute('aria-pressed', 'true');
           btn.classList.remove(...inactiveClasses);
           btn.classList.add(...activeClasses);
 

@@ -132,7 +132,7 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
   const titleLen = (p.titulo || '').trim().length;
   checks.push({
     id: 'title',
-    label: 'Título (H1 único · 45–85 chars)',
+    label: 'Título (H1 único · 40 a 105 caracteres)',
     status: titleLen >= 40 && titleLen <= 105 ? 'pass' : titleLen >= 15 ? 'warn' : 'fail',
     detail: `${titleLen} caracteres.`,
   });
@@ -143,8 +143,10 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
   checks.push({
     id: 'subtitle',
     label: 'Subtítulo / Meta Description',
-    status: subLen >= 90 && subLen <= 220 ? 'pass' : subLen >= 40 ? 'warn' : 'fail',
-    detail: `${subLen} caracteres.`,
+    status: subLen >= 90 && subLen <= 160 ? 'pass' : subLen >= 40 ? 'warn' : 'fail',
+    detail: subLen > 160
+      ? `${subLen} caracteres. Acima de 160 o Google corta a descrição na busca.`
+      : `${subLen} caracteres (ideal 90 a 160).`,
   });
   if (subLen < 30) blockers.push('Subtítulo obrigatório.');
 

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { storeImage } from '../../../lib/image-variants';
 import {
   NOINDEX_HEADERS,
   getServiceSupabase,
@@ -137,17 +138,13 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         );
       }
 
-      const ext = realMime.split('/')[1].replace('jpeg', 'jpg');
       const now = new Date();
       const baseName = slugify(String(body.titulo || 'capa-editorial')).slice(0, 48) || 'capa';
-      const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Date.now()}-${baseName}.${ext}`;
-
-      const { error: upErr } = await client.storage
-        .from('pautas-images')
-        .upload(path, bytes, { contentType: realMime, cacheControl: '31536000', upsert: false });
+      const basePath = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Date.now()}-${baseName}`;
+      const { path, error: upErr } = await storeImage(client, bytes, basePath, realMime, { cover: true });
 
       if (upErr) {
-        return new Response(JSON.stringify({ ok: false, error: upErr.message }), {
+        return new Response(JSON.stringify({ ok: false, error: upErr }), {
           status: 500,
           headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
         });

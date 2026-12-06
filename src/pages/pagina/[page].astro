@@ -1,4 +1,5 @@
 ---
+import { imageSrcset } from '../../lib/image-variants';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { TRILHAS } from '../../data/pautas';
 import { fetchPublishedPautas } from '../../lib/supabase';
@@ -55,10 +56,11 @@ const formatFullDate = (iso: string) =>
       </div>
 
       <!-- Filter Pills -->
-      <div class="flex flex-wrap gap-1.5 mb-8" role="tablist" aria-label="Filtrar pautas por tema">
+      <div class="flex flex-wrap gap-1.5 mb-8" role="group" aria-label="Filtrar pautas por tema">
         <button
           type="button"
           data-filter="all"
+          aria-pressed="true"
           class="filter-btn active rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)] dark:bg-[var(--color-dark-ink)] dark:text-[var(--color-dark-paper)] dark:border-[var(--color-dark-ink)]"
         >
           Todas
@@ -67,6 +69,7 @@ const formatFullDate = (iso: string) =>
           <button
             type="button"
             data-filter={trilha.slug}
+            aria-pressed="false"
             class="filter-btn rounded-full px-3.5 py-1.5 text-xs font-medium border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)] hover:border-[var(--color-ink)] dark:hover:border-[var(--color-dark-ink)] transition-colors cursor-pointer"
           >
             {trilha.nome}
@@ -89,6 +92,8 @@ const formatFullDate = (iso: string) =>
               <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
                 <img
                   src={pauta.imagem.url}
+                  srcset={imageSrcset(pauta.imagem.url)}
+                  sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw"
                   alt={pauta.imagem.alt}
                   width="800"
                   height="450"

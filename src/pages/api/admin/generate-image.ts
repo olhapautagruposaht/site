@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { storeImage } from '../../../lib/image-variants';
 import {
   NOINDEX_HEADERS,
   getServiceSupabase,
@@ -78,19 +79,12 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
     const now = new Date();
     const baseName = slugify(titulo || customPrompt).slice(0, 48) || 'capa-ia';
-    const ext = mime.split('/')[1].replace('jpeg', 'jpg');
-    const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}-${baseName}.${ext}`;
+    const basePath = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}-${baseName}`;
+    const stored = await storeImage(client, generated.bytes, basePath, mime, { cover: true });
+    const path = stored.path;
 
-    const { error: uploadErr } = await client.storage
-      .from('pautas-images')
-      .upload(path, generated.bytes, {
-        contentType: mime,
-        cacheControl: '31536000',
-        upsert: false,
-      });
-
-    if (uploadErr) {
-      return new Response(JSON.stringify({ ok: false, error: `Falha ao salvar no Storage: ${uploadErr.message}` }), {
+    if (stored.error) {
+      return new Response(JSON.stringify({ ok: false, error: `Falha ao salvar no Storage: ${stored.error}` }), {
         status: 500,
         headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
       });
@@ -104,7 +98,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         url: publicData.publicUrl,
         path,
         providerUsed: generated.providerUsed,
-        ...dimensions,
+        ...(stored.webp ? { width: 1600, height: 900, discoverReady: true } : dimensions),
       }),
       { status: 200, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
     );

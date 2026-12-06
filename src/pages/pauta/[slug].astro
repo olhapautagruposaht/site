@@ -1,7 +1,10 @@
 ---
+import { PAUTA_REDIRECTS } from '../../data/redirects';
+import { imageSrcset } from '../../lib/image-variants';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { fetchPublishedPautas } from '../../lib/supabase';
+import { SITE_URL, SOCIAL_PROFILES, AUTHOR_PROFILES, slugifyAuthor } from '../../data/site';
 import { editorialHref, editorialLinks } from '../../lib/editorial-links';
 
 const { slug } = Astro.params;
@@ -9,6 +12,8 @@ const allPautas = await fetchPublishedPautas();
 const currentIndex = allPautas.findIndex((p) => p.slug === slug);
 
 if (currentIndex === -1) {
+  const target = slug ? PAUTA_REDIRECTS[slug] : undefined;
+  if (target) return Astro.redirect(`/pauta/${target}`, 301);
   Astro.response.status = 404;
   return Astro.rewrite('/404');
 }
@@ -110,9 +115,16 @@ const authorInitials = pauta.autor.nome
   .map((part) => part[0]?.toUpperCase() ?? '')
   .join('');
 
+const authorSlug = slugifyAuthor(pauta.autor.nome);
+const authorUrl = `${SITE_URL}/autor/${authorSlug}`;
+
 const graph: Record<string, unknown>[] = [
   {
     '@type': 'Article',
+    '@id': `${pageUrl}#article`,
+    isPartOf: { '@id': 'https://olhapauta.com.br/#website' },
+    wordCount: totalWords,
+    speakable: { '@type': 'SpeakableSpecification', cssSelector: ['h1', '[aria-label="Resumo da pauta"]'] },
     headline: pauta.titulo,
     description: pauta.subtitulo,
     image: [
@@ -120,7 +132,11 @@ const graph: Record<string, unknown>[] = [
         '@type': 'ImageObject',
         url: pauta.imagem.url,
         caption: pauta.imagem.alt,
-        creditText: pauta.imagem.credito,
+        creditText: pauta.imagem.credito || 'OlhaPauta',
+        creator: { '@type': 'Organization', name: 'OlhaPauta', url: 'https://olhapauta.com.br' },
+        copyrightNotice: 'Imagem de uso livre ou gerada por IA. Conteúdo © OlhaPauta.',
+        license: 'https://olhapauta.com.br/termos-e-direitos-autorais',
+        acquireLicensePage: 'https://olhapauta.com.br/contato',
       },
     ],
     datePublished: pauta.dataISO,
@@ -130,12 +146,15 @@ const graph: Record<string, unknown>[] = [
     keywords: pauta.tags.join(', '),
     author: {
       '@type': 'Person',
+      '@id': `${authorUrl}#person`,
       name: pauta.autor.nome,
       jobTitle: pauta.autor.cargo,
-      url: 'https://olhapauta.com.br/sobre',
+      url: authorUrl,
+      ...(AUTHOR_PROFILES[authorSlug]?.length ? { sameAs: AUTHOR_PROFILES[authorSlug] } : {}),
     },
     publisher: {
       '@type': 'Organization',
+      '@id': 'https://olhapauta.com.br/#organization',
       name: 'OlhaPauta',
       url: 'https://olhapauta.com.br',
       logo: {
@@ -149,6 +168,7 @@ const graph: Record<string, unknown>[] = [
       '@type': 'WebPage',
       '@id': pageUrl,
     },
+    ...(pauta.sourceUrls?.length ? { citation: pauta.sourceUrls.filter((u) => u.startsWith('https://')) } : {}),
   },
   {
     '@type': 'BreadcrumbList',
@@ -233,6 +253,7 @@ const jsonLd = {
   articleSection={pauta.trilhaLabel}
   jsonLd={jsonLd}
   showReadingBar={true}
+  preloadImage={{ src: pauta.imagem.url, srcset: imageSrcset(pauta.imagem.url), sizes: '(min-width: 720px) 700px, 100vw' }}
 >
   <article class="mx-auto max-w-[980px] px-5 pt-12 sm:pt-16">
     <!-- Apple Newsroom Style Header: Centered Column (650px), Left-Aligned Copy -->
@@ -376,7 +397,7 @@ const jsonLd = {
               <span>Telegram</span>
             </a>
 
-            <div class="my-1.5 border-t border-[var(--color-rule)] dark:border-[var(--color-dark-rule)]"></div>
+            <div role="separator" class="my-1.5 border-t border-[var(--color-rule)] dark:border-[var(--color-dark-rule)]"></div>
 
             <button
               id="copy-link-btn"
@@ -414,6 +435,8 @@ const jsonLd = {
       <div class="overflow-hidden rounded-2xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)]">
         <img
           src={pauta.imagem.url}
+          srcset={imageSrcset(pauta.imagem.url)}
+          sizes="(min-width: 720px) 700px, 100vw"
           alt={pauta.imagem.alt}
           title={pauta.titulo}
           width="1600"
@@ -461,23 +484,38 @@ const jsonLd = {
         {safeVideoUrl && (
           <div class="mb-10 overflow-hidden rounded-2xl bg-black aspect-video">
             {youtubeId ? (
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${youtubeId}`}
-                title={pauta.titulo}
-                loading="lazy"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen
-                class="h-full w-full border-0"
-              />
+              <button
+                type="button"
+                class="yt-facade group relative block h-full w-full cursor-pointer"
+                data-yt-id={youtubeId}
+                data-yt-title={pauta.titulo}
+                aria-label={`Assistir ao vídeo: ${pauta.titulo}`}
+              >
+                <img
+                  src={`https://i.ytimg.com/vi_webp/${youtubeId}/hqdefault.webp`}
+                  alt=""
+                  width="480"
+                  height="360"
+                  loading="lazy"
+                  decoding="async"
+                  class="h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
+                />
+                <span class="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+                  <span class="flex h-16 w-16 items-center justify-center rounded-full bg-black/70 transition-transform group-hover:scale-105">
+                    <svg viewBox="0 0 24 24" class="ml-1 h-7 w-7 fill-white"><path d="M8 5v14l11-7z" /></svg>
+                  </span>
+                </span>
+              </button>
             ) : (
               <video
-                src={safeVideoUrl}
                 poster={pauta.imagem.url}
                 controls
                 playsinline
-                preload="metadata"
+                preload="none"
                 class="h-full w-full object-cover"
-              />
+              >
+                <source src={safeVideoUrl} type={/\.webm(\?|$)/i.test(safeVideoUrl) ? 'video/webm' : 'video/mp4'} />
+              </video>
             )}
           </div>
         )}
@@ -492,6 +530,8 @@ const jsonLd = {
                 <div class="overflow-hidden rounded-2xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)]">
                   <img
                     src={section.image.url}
+                    srcset={imageSrcset(section.image.url)}
+                    sizes="(min-width: 720px) 650px, 100vw"
                     alt={section.image.alt || section.heading || pauta.titulo}
                     title={section.image.caption || section.heading || pauta.titulo}
                     width="1200"
@@ -902,4 +942,21 @@ const jsonLd = {
       document.addEventListener('astro:before-swap', cleanup);
     })();
   </script>
+<script is:inline>
+  document.addEventListener('astro:page-load', () => {
+    document.querySelectorAll('.yt-facade').forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', () => {
+        const iframe = document.createElement('iframe');
+        iframe.src = `https://www.youtube-nocookie.com/embed/${btn.dataset.ytId}?autoplay=1`;
+        iframe.title = btn.dataset.ytTitle || 'Vídeo';
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+        iframe.allowFullscreen = true;
+        iframe.className = 'h-full w-full border-0';
+        btn.replaceWith(iframe);
+      });
+    });
+  });
+</script>
 </BaseLayout>

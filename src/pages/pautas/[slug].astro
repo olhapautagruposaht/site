@@ -1,4 +1,6 @@
 ---
+import { imageSrcset } from '../../lib/image-variants';
+import { ogImageForTrilha } from '../../data/site';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { TRILHAS } from '../../data/pautas';
 import { fetchPublishedPautas } from '../../lib/supabase';
@@ -63,6 +65,7 @@ const jsonLd = {
   title={`${categoria.nome} | OlhaPauta`}
   description={categoria.descricao}
   canonicalPath={`/pautas/${categoria.slug}`}
+  ogImage={ogImageForTrilha(categoria.slug)}
   jsonLd={jsonLd}
 >
   <div class="bg-[var(--color-surface)] dark:bg-[#0D0E11] transition-colors duration-200">
@@ -115,6 +118,8 @@ const jsonLd = {
                 <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
                   <img
                     src={pauta.imagem.url}
+                    srcset={imageSrcset(pauta.imagem.url)}
+                    sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw"
                     alt={pauta.imagem.alt}
                     title={pauta.titulo}
                     width="800"

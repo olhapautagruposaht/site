@@ -162,6 +162,22 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       );
     }
 
+    const videoUrl = payload.video_url?.trim();
+    if (videoUrl && !/(youtube\.com\/(watch\?v=|embed\/|shorts\/)|youtu\.be\/)/.test(videoUrl) &&
+        !/^https:\/\/.+\.webm(\?.*)?$/i.test(videoUrl)) {
+      const message = 'Vídeo precisa ser um link do YouTube ou um arquivo .webm (HTTPS).';
+      return jsonError(message, 422, [message]);
+    }
+
+    // Discover / Google Imagens: toda pauta publicada precisa de capa própria (Storage), >= 1200px e 16:9.
+    // Sem override: links de terceiros expiram (Pixabay) e capas fora do padrão perdem o card grande.
+    if (!existingProduction.data && status === 'published' && !autoSchedule && !await verifyPublicCover(
+      (payload.imagem_url || '').trim(), client.storage.from('pautas-images').getPublicUrl('').data.publicUrl
+    )) {
+      const message = 'A capa precisa estar salva no Storage do OlhaPauta, com pelo menos 1200 px de largura e formato 16:9. Use "Importar" na busca de imagens ou envie o arquivo.';
+      return jsonError(message, 422, [message]);
+    }
+
     const trilha = payload.trilha || 'ia';
     const slug = (payload.slug ? slugify(payload.slug) : slugify(payload.titulo || '')) || `pauta-${Date.now()}`;
 

@@ -3,8 +3,33 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-# AI Search & GEO Crawlers (allowed for citation & visibility)
+# AI search, assistants e GEO: liberados para citação e visibilidade
 User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: ClaudeBot
 Allow: /
 Disallow: /admin
 Disallow: /api/
@@ -14,12 +39,52 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-User-agent: Claude-Web
+User-agent: Perplexity-User
 Allow: /
 Disallow: /admin
 Disallow: /api/
 
 User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: DuckAssistBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: MistralAI-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Meta-ExternalAgent
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Amazonbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: CCBot
 Allow: /
 Disallow: /admin
 Disallow: /api/

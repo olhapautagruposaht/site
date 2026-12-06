@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { TRILHAS } from '../data/pautas';
+import { slugifyAuthor } from '../data/site';
 import { fetchPublishedPautas } from '../lib/supabase';
 
 const escapeXml = (str: string) =>
@@ -23,9 +24,15 @@ export const GET: APIRoute = async () => {
       priority: '0.8',
       changefreq: 'daily',
     })),
+    ...[...new Set(pautas.map((p) => slugifyAuthor(p.autor.nome)))].map((a) => ({
+      loc: `${base}/autor/${a}`,
+      priority: '0.5',
+      changefreq: 'weekly',
+    })),
     { loc: `${base}/sobre`, priority: '0.5', changefreq: 'monthly' },
     { loc: `${base}/politica-editorial`, priority: '0.5', changefreq: 'monthly' },
     { loc: `${base}/politica-de-privacidade`, priority: '0.4', changefreq: 'monthly' },
+    { loc: `${base}/termos-e-direitos-autorais`, priority: '0.4', changefreq: 'monthly' },
     { loc: `${base}/contato`, priority: '0.4', changefreq: 'monthly' },
   ];
 

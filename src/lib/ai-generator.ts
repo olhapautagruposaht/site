@@ -67,7 +67,7 @@ REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
 6. Estrutura para Google Discover, Google Search, AIO (AI Overviews) e GEO (ChatGPT/Perplexity):
    - Antes de escrever, considere três ângulos: consequência para o leitor, tarefa concreta e descoberta contraintuitiva. Escolha o que tiver maior relevância e melhor evidência. Não inclua essa deliberação no JSON.
    - Título (H1): mostre o assunto e a consequência, tarefa ou descoberta específica. Use números só com evidência. Evite usar “o que muda na prática” como fórmula de título.
-   - Subtítulo: acrescente contexto, condição ou limite que ajude o leitor a entender a promessa do título.
+   - Subtítulo: acrescente contexto, condição ou limite que ajude o leitor a entender a promessa do título. Entre 100 e 155 caracteres, porque ele vira a meta description e o Google corta acima de 160.
    - Resumo curto: 1 a 2 frases claras para cards.
    - TL;DR ("O que você precisa saber"): exatamente 3 pontos objetivos.
    - Comece "conteudo" com uma seção sem H2. Abra com uma situação verificável, uma pergunta específica ou a consequência concreta para o leitor. Entregue o fato central cedo, sem criar suspense artificial.

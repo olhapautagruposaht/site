@@ -6,6 +6,7 @@ import {
 } from '../../../lib/admin-auth';
 import { slugify } from '../../../lib/editorial-validator';
 import { detectImageMimeFromMagicBytes } from '../../../lib/security';
+import { storeImage } from '../../../lib/image-variants';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -52,21 +53,14 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       );
     }
 
-    const ext = realMime.split('/')[1].replace('jpeg', 'jpg');
     const baseName = slugify(file.name.replace(/\.[^.]+$/, '')) || 'capa';
     const now = new Date();
-    const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Date.now()}-${baseName}.${ext}`;
+    const basePath = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Date.now()}-${baseName}`;
+    const isCover = form.get('cover') === '1';
 
-    const { error: uploadErr } = await client.storage
-      .from('pautas-images')
-      .upload(path, bytes, {
-        contentType: realMime,
-        cacheControl: '31536000',
-        upsert: false,
-      });
-
-    if (uploadErr) {
-      return new Response(JSON.stringify({ ok: false, error: uploadErr.message }), {
+    const { path, error: uploadError } = await storeImage(client, bytes, basePath, realMime, { cover: isCover });
+    if (uploadError) {
+      return new Response(JSON.stringify({ ok: false, error: uploadError }), {
         status: 500,
         headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
       });
