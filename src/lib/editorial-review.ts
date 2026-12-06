@@ -23,7 +23,16 @@ export const draftSchema = v.object({
   tags: v.optional(lines, []),
 });
 
-const findingSchema = v.picklist(['ok', 'revisar']);
+const findingSchema = v.pipe(
+  v.string(), v.trim(), v.toLowerCase(),
+  v.transform((x): string => (x === 'ok' || x === 'sim' ? 'ok' : x)),
+  v.picklist(['ok', 'revisar']),
+);
+// Modelos às vezes devolvem o ID da fonte como texto ("1" ou "fonte 1"): aceita os dois.
+const sourceId = v.pipe(
+  v.union([v.number(), v.pipe(v.string(), v.transform((x) => Number(x.match(/\d+/)?.[0])))]),
+  v.integer(), v.minValue(1),
+);
 export const reviewSchema = v.object({
   gancho: findingSchema,
   entrega: findingSchema,
@@ -33,7 +42,7 @@ export const reviewSchema = v.object({
   prioridades: v.array(line),
   evidencias: v.array(v.object({
     afirmacao: line,
-    fonte: v.pipe(v.number(), v.integer(), v.minValue(1)),
+    fonte: sourceId,
     trecho: line,
   })),
 });
@@ -45,6 +54,9 @@ export interface SourceEvidence {
 
 const normalize = (value: string) =>
   value.normalize('NFKC').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ').trim();
+// Para conferir trechos: ignora aspas tipográficas, travessões, pontuação e acentos (o modelo costuma "limpar" isso ao copiar).
+const loose = (value: string) => normalize(value).normalize('NFD').replace(/\p{Diacritic}/gu, '')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const titleTokens = (value: string) => new Set(
   normalize(value).normalize('NFD').replace(/\p{Diacritic}/gu, '')
     .split(/[^a-z0-9]+/).filter((word) => word.length >= 4)
@@ -153,7 +165,7 @@ export function reviewDraft(
     const source = sources[item.fonte - 1];
     const trecho = normalize(item.trecho);
     const confirmed = Boolean(source && trecho.length >= 20 && normalize(item.afirmacao).length >= 12 &&
-      normalize(source.text).includes(trecho) && normalize(serialized).includes(normalize(item.afirmacao)));
+      loose(source.text).includes(loose(item.trecho)) && loose(serialized).includes(loose(item.afirmacao)));
     return { afirmacao: item.afirmacao, url: source?.url, trecho: item.trecho, confirmed };
   });
   if (!sources.length) blockers.push('Nenhuma fonte externa pôde ser lida. Revise as referências antes de agendar.');
@@ -172,11 +184,13 @@ export function reviewDraft(
     for (const key of Object.keys(checks) as (keyof typeof checks)[]) {
       if (review[key] !== 'ok') blockers.push(checks[key]);
     }
-    if (!evidence.some((item) => item.confirmed) || evidence.some((item) => !item.confirmed)) {
+    // Tolera uma ou outra citação imprecisa (até 20%), desde que a maioria esteja ligada a trechos reais.
+    const confirmedCount = evidence.filter((item) => item.confirmed).length;
+    if (!confirmedCount || confirmedCount / evidence.length < 0.8) {
       blockers.push('A ficha de revisão não conseguiu ligar todas as alegações listadas a trechos reais das fontes.');
     }
     const headline = normalize(draft.titulo ?? '');
-    const headlineProofs = evidence.filter((item) => item.confirmed && headline.includes(normalize(item.afirmacao)));
+    const headlineProofs = evidence.filter((item) => item.confirmed && loose(headline).includes(loose(item.afirmacao)));
     if (!headlineProofs.length) blockers.push('A promessa do título ficou sem um trecho de fonte verificável.');
     const numbers = headline.match(/\d+(?:[.,]\d+)?/g) ?? [];
     const supportedNumbers = new Set(headlineProofs.flatMap((item) => item.trecho.match(/\d+(?:[.,]\d+)?/g) ?? []));
@@ -198,4 +212,42 @@ export function reviewDraft(
   const similar = findSimilarTitle(draft.titulo ?? '', existing);
   if (similar) blockers.push(`Já existe uma pauta com título parecido: ${similar.titulo}`);
   return { blockers, prioridades: review?.prioridades ?? [], evidence, sources: sources.map((source) => source.url) };
+}
+
+/**
+ * Garante ao menos um link externo para uma fonte consultada junto a uma afirmação. Se o modelo não linkou,
+ * transforma o nome do veículo (ex.: "CaveiraTech") em link quando ele aparece no texto; senão acrescenta
+ * uma atribuição curta ao primeiro parágrafo do corpo.
+ */
+export function ensureSourceLink<T extends { conteudo: DraftSection[] }>(draft: T, sources: SourceEvidence[]): T {
+  if (!sources.length) return draft;
+  const sections = draft.conteudo ?? [];
+  const hasExternal = sections.some((section) => [
+    ...(section.paragraphs ?? []),
+    ...((section.subsections as { paragraphs: string[] }[] | undefined) ?? []).flatMap((sub) => sub.paragraphs),
+  ].flatMap(editorialLinks).some((link) => !link.rawHref.startsWith('/') && editorialHref(link.rawHref)));
+  if (hasExternal) return draft;
+  const clone = structuredClone(sections) as DraftSection[];
+  for (const source of sources) {
+    const href = editorialHref(source.url);
+    if (!href) continue;
+    const host = new URL(href).hostname.replace(/^www\./, '');
+    const brand = host.split('.')[0];
+    if (brand.length < 4) continue;
+    const pattern = new RegExp(`(?<![\\w\\[/])(${brand.replace(/[^a-z0-9]/gi, '[ -]?')})(?![\\w\\]])`, 'i');
+    for (const section of clone) {
+      const list = section.paragraphs ?? [];
+      const index = list.findIndex((text) => pattern.test(text) && !text.includes('](') );
+      if (index >= 0) {
+        list[index] = list[index].replace(pattern, `[$1](${href})`);
+        return { ...draft, conteudo: clone };
+      }
+    }
+  }
+  const href = editorialHref(sources[0].url)!;
+  const host = new URL(href).hostname.replace(/^www\./, '');
+  const target = clone.find((section) => section.heading?.trim() && (section.paragraphs ?? []).length) ?? clone.find((section) => (section.paragraphs ?? []).length);
+  if (!target) return draft;
+  target.paragraphs![0] = `${target.paragraphs![0].replace(/\s+$/, '')} (Fonte: [${host}](${href}).)`;
+  return { ...draft, conteudo: clone };
 }
