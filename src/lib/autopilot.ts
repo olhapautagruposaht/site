@@ -39,6 +39,7 @@ export type RunState = {
   blockers?: string[];
   approval?: string | null;
   attempts?: number;
+  textTries?: number;
 };
 
 export type AutopilotRun = {
@@ -169,6 +170,10 @@ export async function advanceRun(
       topic: `${idea.titulo}. ${idea.angulo}`, trilha: idea.trilha, foco: slot.foco, use_web_search: true, source_urls: idea.source_urls,
     });
     if (!gen.ok) throw new Error(`Texto: ${gen.data?.error ?? `HTTP ${gen.status}`}`);
+    // A revisão automática é um segundo olhar do modelo e varia entre execuções: reprovou, tenta escrever de novo uma vez.
+    if ((gen.data.review?.blockers?.length ?? 0) > 0 && (state.textTries ?? 0) < 1) {
+      return { state: { ...state, stage: 'text', attempts: 0, textTries: (state.textTries ?? 0) + 1 } };
+    }
     const draft = { ...gen.data.draft, slug: slugify(gen.data.draft.titulo), status: 'draft', production_id: crypto.randomUUID() };
     return {
       state: { ...state, stage: 'finish', attempts: 0, draft, blockers: [...(gen.data.review?.blockers ?? [])], approval: gen.data.approval ?? null },

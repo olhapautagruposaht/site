@@ -6,8 +6,19 @@ const lifetime = 30 * 60 * 1000;
 const toHex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
+// JSON canônico (chaves ordenadas): o Postgres (jsonb) reordena as chaves ao guardar o estado do piloto,
+// e a assinatura não pode depender dessa ordem.
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, item]) => [key, canonical(item)]));
+  }
+  return value;
+}
+
 function approvedContent(draft: Partial<PautaPayload>, expires: number) {
-  return encoder.encode(JSON.stringify(['op-editorial-v1', expires, editorialText(draft)]));
+  return encoder.encode(JSON.stringify(['op-editorial-v2', expires, canonical(editorialText(draft))]));
 }
 
 function importKey(secret: string) {

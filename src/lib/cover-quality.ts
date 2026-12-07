@@ -15,12 +15,19 @@ export async function verifyPublicCover(url: string, storageUrl: string) {
     const safe = assertSafeExternalUrl(url);
     const storage = assertSafeExternalUrl(storageUrl);
     if (safe.origin !== storage.origin || safe.username || safe.password ||
-        !safe.pathname.startsWith('/storage/v1/object/public/pautas-images/')) return false;
-    const res = await fetch(safe, { signal: AbortSignal.timeout(8000), redirect: 'error' });
-    if (!res.ok) return false;
+        !safe.pathname.startsWith('/storage/v1/object/public/pautas-images/')) {
+      console.error('[capa] origem/caminho inesperado', safe.href, storage.href);
+      return false;
+    }
+    const res = await fetch(safe, { signal: AbortSignal.timeout(8000), redirect: 'manual' });
+    if (!res.ok) { console.error('[capa] HTTP', res.status, url); return false; }
     const bytes = await readResponseBytesWithLimit(res, 10 * 1024 * 1024);
-    return Boolean(detectImageMimeFromMagicBytes(bytes) && inspectCover(bytes).discoverReady);
-  } catch {
+    const mime = detectImageMimeFromMagicBytes(bytes);
+    const info = inspectCover(bytes);
+    if (!mime || !info.discoverReady) console.error('[capa] reprovada', url, mime, JSON.stringify(info));
+    return Boolean(mime && info.discoverReady);
+  } catch (e) {
+    console.error('[capa] verificação falhou', url, (e as Error).message);
     return false;
   }
 }
