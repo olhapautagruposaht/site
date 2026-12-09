@@ -56,6 +56,12 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     `Novos assinantes hoje: ${subs.count ?? 0}`,
     ...((oldCovers.count ?? 0) > 0 ? [`Capas antigas na fila de troca: ${oldCovers.count}`] : []),
   ];
+  // Bloco pronto para colar no canal do WhatsApp (que não tem API oficial para envio automático).
+  const forWhatsApp = (published.data ?? []).slice(0, 4);
+  if (forWhatsApp.length) {
+    lines.push('', '— — —', '📲 Para o canal do WhatsApp (copie daqui para baixo):', '', '*Hoje no OlhaPauta*', '');
+    for (const p of forWhatsApp) lines.push(`🔴 ${p.titulo}`, `https://olhapauta.com.br/pauta/${p.slug}`, '');
+  }
   const text = lines.join('\n');
 
   const token = getRuntimeEnv(locals, 'TELEGRAM_BOT_TOKEN');

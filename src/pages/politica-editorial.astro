@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 <BaseLayout
   title="Política Editorial | OlhaPauta"
-  description="Como o OlhaPauta escolhe pautas, apura, usa inteligência artificial, revisa, atualiza e corrige o que publica."
+  description="Como o OlhaPauta escolhe pautas, apura, usa inteligência artificial, verifica, atualiza e corrige o que publica."
   canonicalPath="/politica-editorial"
 >
   <article class="mx-auto max-w-[650px] px-5 pt-14 pb-8">
@@ -27,14 +27,41 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         Cada pauta parte de um fato recente e documentável. Damos preferência a fontes primárias (comunicados oficiais, documentação, relatórios, decisões e dados públicos) e linkamos as referências junto às afirmações. Números, percentuais, preços e prazos só entram no texto quando constam em uma das fontes consultadas. Quando não conseguimos confirmar algo, dizemos que não foi confirmado ou deixamos de publicar.
       </p>
 
-      <h2 id="uso-de-ia">3. Uso de inteligência artificial</h2>
+      <h2 id="como-produzimos">3. Como produzimos</h2>
+      <span id="uso-de-ia"></span>
       <p>
-        Usamos ferramentas de IA para levantar tendências, organizar referências, redigir rascunhos e sugerir capas. A IA não é fonte: nenhuma informação vai ao ar só porque um modelo a afirmou. Antes da publicação, o texto passa por verificações automáticas (leitura das fontes, termos e números, promessa do título, títulos parecidos já publicados e qualidade da capa) e por revisão editorial. Imagens geradas por IA ou de uso livre são indicadas com crédito na própria pauta.
+        O OlhaPauta é uma redação pequena que usa inteligência artificial em quase todas as etapas do trabalho. Contamos aqui o que a IA faz, o que ela não faz e como conferimos o resultado antes de publicar.
+      </p>
+      <ol>
+        <li>
+          <strong>Escolha do assunto.</strong> Acompanhamos as buscas em alta, o noticiário e o desempenho das nossas pautas no Google e no Bing. Um sistema sugere assuntos em que a inteligência artificial está no centro. Ficam de fora os que não têm um fato recente e documentável.
+        </li>
+        <li>
+          <strong>Leitura das fontes.</strong> O sistema lê as fontes, como comunicados, documentos oficiais, relatórios e reportagens, e guarda os trechos que sustentam cada afirmação.
+        </li>
+        <li>
+          <strong>Redação.</strong> Um modelo de linguagem escreve o texto a partir dessas fontes e segue o nosso manual de estilo: frases diretas, o que muda para o leitor brasileiro e o que ele pode fazer a partir disso.
+        </li>
+        <li>
+          <strong>Verificação.</strong> Antes de ir ao ar, uma etapa separada confere se cada número, nome, data e citação do título e do texto aparece nas fontes consultadas. Ela também verifica se o título cumpre o que promete e se já publicamos algo parecido. O texto só leva links externos para as fontes que foram de fato consultadas, e elas ficam listadas no fim de cada pauta.
+        </li>
+        <li>
+          <strong>Pauta reprovada não vai ao ar.</strong> Quando a verificação encontra uma afirmação sem fonte, o texto é reescrito e conferido de novo. Se o problema continuar, a pauta fica guardada como rascunho e não é publicada.
+        </li>
+        <li>
+          <strong>Imagens.</strong> As capas geradas por IA são cenas ilustrativas, com pessoas fictícias. Elas não retratam pessoas reais nem registram o acontecimento descrito, e o crédito indica "Imagem gerada por IA". Fotos de bancos de imagens trazem o nome do autor e do banco.
+        </li>
+      </ol>
+      <p>
+        A IA não é fonte: nenhuma informação é publicada só porque um modelo a afirmou.
+      </p>
+      <p>
+        <strong>O que a assinatura indica.</strong> Pautas assinadas pela <a href="/autor/redacao-olhapauta" class="underline underline-offset-4 hover:opacity-75">Redação OlhaPauta</a> são produzidas por esse processo, com verificação automática, e vão ao ar sem a leitura individual de um editor. O editor acompanha o que é publicado e corrige o que for preciso. Pautas assinadas por uma pessoa foram lidas e editadas por ela antes da publicação.
       </p>
 
       <h2 id="atualizacoes">4. Datas e atualizações</h2>
       <p>
-        Toda pauta mostra a data de publicação e a de atualização. Quando um dado, preço, recurso ou recomendação muda, revisamos o texto e atualizamos a data. Atualizações relevantes ficam registradas no corpo da pauta.
+        Toda pauta mostra a data de publicação e, quando o texto ou o título é alterado depois, a data de atualização. Isso inclui revisões de estilo e de título que não mudam a informação. Quando um dado, preço, recurso ou recomendação muda, revisamos o texto e explicamos na própria pauta o que foi alterado.
       </p>
 
       <h2 id="correcoes">5. Política de correções</h2>
@@ -44,7 +71,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <h2 id="responsaveis">6. Quem responde pelo conteúdo</h2>
       <p>
-        A responsabilidade editorial é do editor, Jonathas Costa. Veja o <a href="/equipe" class="underline underline-offset-4 hover:opacity-75">expediente</a> para conhecer a equipe e os canais de contato.
+        A responsabilidade editorial por tudo o que o OlhaPauta publica, inclusive as pautas assinadas pela Redação, é do editor, Jonathas Costa. Veja o <a href="/equipe" class="underline underline-offset-4 hover:opacity-75">expediente</a> para conhecer a equipe e os canais de contato.
       </p>
     </div>
   </article>

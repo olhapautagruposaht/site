@@ -11,7 +11,7 @@
  */
 
 /** Crédito das capas da geração atual (diretor de arte + modelo fotorrealista). Capas com outro crédito são antigas. */
-export const AI_COVER_CREDIT = 'Foto gerada por IA · OlhaPauta';
+export const AI_COVER_CREDIT = 'Imagem gerada por IA · OlhaPauta';
 
 type Trilha = 'ia' | 'tecnologia' | 'seguranca' | 'negocios' | 'guias' | string;
 

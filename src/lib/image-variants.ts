@@ -24,7 +24,7 @@ interface ImagesBinding {
   };
 }
 
-async function getImagesBinding(): Promise<ImagesBinding | null> {
+export async function getImagesBinding(): Promise<ImagesBinding | null> {
   try {
     const { env } = await import('cloudflare:workers');
     const binding = (env as Record<string, unknown>)?.IMAGES as ImagesBinding | undefined;
@@ -36,7 +36,7 @@ async function getImagesBinding(): Promise<ImagesBinding | null> {
 
 const toStream = (bytes: Uint8Array) => new Blob([bytes]).stream();
 
-async function toWebp(images: ImagesBinding, bytes: Uint8Array, transform: Record<string, unknown>) {
+export async function toWebp(images: ImagesBinding, bytes: Uint8Array, transform: Record<string, unknown>) {
   const result = await images.input(toStream(bytes)).transform(transform).output({ format: 'image/webp', quality: 82 });
   return new Uint8Array(await result.response().arrayBuffer());
 }
@@ -111,4 +111,22 @@ export function imageVariant(url: string | undefined, width: 400 | 800): string 
 export function imageSrcset(url: string | undefined): string | undefined {
   if (!url || !STORAGE_WEBP.test(url) || /-(400|800)\.webp$/.test(url)) return undefined;
   return `${imageVariant(url, 400)} 400w, ${imageVariant(url, 800)} 800w, ${url} 1600w`;
+}
+
+/**
+ * Recortes da capa para o Google (dados estruturados do artigo): o Google pede a imagem em 16:9, 4:3 e 1:1,
+ * e o Discover escolhe o recorte conforme o espaço da tela. Os recortes 4:3 e 1:1 são gerados sob demanda
+ * pela rota /capa/[proporcao]/[...caminho] e ficam no cache, então valem também para as capas antigas.
+ */
+export const COVER_CROPS = { '4x3': [1200, 900], '1x1': [900, 900] } as const;
+export type CoverCrop = keyof typeof COVER_CROPS;
+const COVER_PATH = /\/storage\/v1\/object\/public\/pautas-images\/(\d{4}\/\d{2}\/[A-Za-z0-9._-]+\.webp)$/;
+
+export function coverImageSet(url: string | undefined, siteUrl: string): { url: string; width: number; height: number }[] {
+  const m = url?.match(COVER_PATH);
+  if (!url || !m || /-(400|800)\.webp$/.test(url)) return url ? [{ url, width: 0, height: 0 }] : [];
+  return [
+    { url, width: 1600, height: 900 },
+    ...(Object.keys(COVER_CROPS) as CoverCrop[]).map((r) => ({ url: `${siteUrl}/capa/${r}/${m[1]}`, width: COVER_CROPS[r][0], height: COVER_CROPS[r][1] })),
+  ];
 }

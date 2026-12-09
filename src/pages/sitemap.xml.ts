@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { TRILHAS } from '../data/pautas';
 import { slugifyAuthor } from '../data/site';
 import { fetchPautaList } from '../lib/supabase';
+import { MIN_INDEX, TEMAS, temasDaPauta } from '../data/temas';
 
 const escapeXml = (str: string) =>
   str
@@ -22,6 +23,12 @@ export const GET: APIRoute = async () => {
     ...TRILHAS.filter((t) => activeTrilhas.has(t.slug)).map((t) => ({
       loc: `${base}/pautas/${t.slug}`,
       priority: '0.8',
+      changefreq: 'daily',
+    })),
+    // Temas com pautas suficientes para serem indexados (os demais saem com noindex).
+    ...TEMAS.filter((t) => pautas.filter((p) => temasDaPauta(p).some((x) => x.slug === t.slug)).length >= MIN_INDEX).map((t) => ({
+      loc: `${base}/tema/${t.slug}`,
+      priority: '0.7',
       changefreq: 'daily',
     })),
     ...[...new Set(pautas.map((p) => slugifyAuthor(p.autor.nome)))].map((a) => ({

@@ -152,6 +152,17 @@
   margin-bottom: 0.65rem;
 }
 
+.editorial-prose ol {
+  margin: 1.25rem 0 1.75rem;
+  padding-left: 1.5rem;
+  list-style: decimal;
+}
+
+.editorial-prose ol li::marker {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
 /* Subtle Apple-like page transition between pautas */
 @keyframes op-fade-out {
   from {

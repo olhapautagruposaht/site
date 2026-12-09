@@ -12,7 +12,18 @@ export const AUTHOR_PROFILES: Record<string, string[]> = {
   // acrescente LinkedIn, X, perfil do Google etc.
 };
 
+/**
+ * Assinatura das pautas produzidas pelo piloto automático (apuração e redação assistidas por IA, com verificação
+ * automática das fontes). Pautas revisadas por uma pessoa levam o nome dela. Ver /politica-editorial#como-produzimos.
+ */
+export const REDACAO_NOME = 'Redação OlhaPauta';
+export const REDACAO_CARGO = 'Equipe editorial';
+/** Autores que são a equipe, não uma pessoa (schema.org Organization em vez de Person). */
+export const ORGANIZATION_AUTHORS = new Set(['redacao-olhapauta']);
+
 export const AUTHOR_BIOS: Record<string, string> = {
+  'redacao-olhapauta':
+    'Pautas da Redação OlhaPauta são apuradas e escritas com assistência de inteligência artificial, a partir de fontes públicas citadas no texto, e passam por verificação automática de fatos, números e citações antes de publicar. Erros são corrigidos e sinalizados.',
   'jonathas-costa':
     'Fundador e editor do OlhaPauta. Empreendedor de tecnologia e criador de produtos digitais, com foco em Inteligência Artificial aplicada, automação editorial e negócios na internet.',
 };

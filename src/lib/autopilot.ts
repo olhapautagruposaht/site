@@ -3,6 +3,7 @@ import { BRT_OFFSET_MS, normalizeDailyLimit, type DailyLimit } from './editorial
 import { slugify } from './editorial-validator';
 import { ORDEM_FORMATOS } from './editorial-formats';
 import { AI_COVER_CREDIT } from './cover-direction';
+import { REDACAO_CARGO, REDACAO_NOME } from '../data/site';
 
 export type AutopilotSlot = {
   id: string;
@@ -189,7 +190,8 @@ export async function advanceRun(
     };
   }
 
-  const draft = { ...state.draft };
+  // Pauta do piloto automático sai assinada pela Redação (ver /politica-editorial#como-produzimos).
+  const draft = { ...state.draft, autor_nome: REDACAO_NOME, autor_cargo: REDACAO_CARGO };
   const blockers = [...(state.blockers ?? [])];
   if (!draft.imagem_url) {
     const img = await call('/api/admin/generate-image', {

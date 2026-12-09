@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { fetchPautaList } from '../../lib/supabase';
-import { AUTHOR_BIOS, AUTHOR_PROFILES, SITE_URL, slugifyAuthor, ogImageForTrilha } from '../../data/site';
+import { AUTHOR_BIOS, AUTHOR_PROFILES, ORGANIZATION_AUTHORS, SITE_URL, slugifyAuthor, ogImageForTrilha } from '../../data/site';
 
 const { slug } = Astro.params;
 const all = await fetchPautaList({ limit: 300 });
@@ -16,6 +16,7 @@ const autor = pautas[0].autor;
 const bio = AUTHOR_BIOS[slug] ?? `${autor.nome} escreve no OlhaPauta sobre Inteligência Artificial e tecnologia.`;
 const pageUrl = `${SITE_URL}/autor/${slug}`;
 const sameAs = AUTHOR_PROFILES[slug] ?? [];
+const isTeam = ORGANIZATION_AUTHORS.has(slug);
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -27,16 +28,26 @@ const jsonLd = {
       inLanguage: 'pt-BR',
       mainEntity: { '@id': `${pageUrl}#person` },
     },
-    {
-      '@type': 'Person',
-      '@id': `${pageUrl}#person`,
-      name: autor.nome,
-      jobTitle: autor.cargo,
-      description: bio,
-      url: pageUrl,
-      worksFor: { '@id': `${SITE_URL}/#organization` },
-      ...(sameAs.length ? { sameAs } : {}),
-    },
+    isTeam
+      ? {
+          '@type': 'Organization',
+          '@id': `${pageUrl}#person`,
+          name: autor.nome,
+          description: bio,
+          url: pageUrl,
+          parentOrganization: { '@id': `${SITE_URL}/#organization` },
+          publishingPrinciples: `${SITE_URL}/politica-editorial#como-produzimos`,
+        }
+      : {
+          '@type': 'Person',
+          '@id': `${pageUrl}#person`,
+          name: autor.nome,
+          jobTitle: autor.cargo,
+          description: bio,
+          url: pageUrl,
+          worksFor: { '@id': `${SITE_URL}/#organization` },
+          ...(sameAs.length ? { sameAs } : {}),
+        },
   ],
 };
 
@@ -57,6 +68,11 @@ const fmt = (iso: string) =>
     </h1>
     <p class="mt-3 text-[17px] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)]">{autor.cargo}</p>
     <p class="mt-5 text-[19px] leading-[1.5] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">{bio}</p>
+    {isTeam && (
+      <p class="mt-4 text-[15px]">
+        <a href="/politica-editorial#como-produzimos" class="font-semibold underline underline-offset-4 hover:opacity-75">Como produzimos as pautas</a>
+      </p>
+    )}
 
     {sameAs.length > 0 && (
       <ul class="mt-4 flex flex-wrap gap-4 text-sm">

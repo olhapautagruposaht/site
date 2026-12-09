@@ -8,6 +8,9 @@ interface Props {
   title: string;
   description: string;
   ogImage?: string;
+  /** Largura e altura da og:image, quando conhecidas (capas do pipeline: 1600x900). */
+  ogImageSize?: [number, number];
+  ogImageAlt?: string;
   ogType?: 'website' | 'article';
   canonicalPath?: string;
   publishedTime?: string;
@@ -27,6 +30,8 @@ const {
   title,
   description,
   ogImage = 'https://olhapauta.com.br/images/og/default.png',
+  ogImageSize,
+  ogImageAlt,
   ogType = 'website',
   canonicalPath = '/',
   publishedTime,
@@ -68,6 +73,9 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:site_name" content="OlhaPauta" />
     <meta property="og:image" content={ogImage} />
+    {ogImageSize && <meta property="og:image:width" content={String(ogImageSize[0])} />}
+    {ogImageSize && <meta property="og:image:height" content={String(ogImageSize[1])} />}
+    {ogImageAlt && <meta property="og:image:alt" content={ogImageAlt} />}
     {publishedTime && <meta property="article:published_time" content={publishedTime} />}
     {modifiedTime && <meta property="article:modified_time" content={modifiedTime} />}
     {articleSection && <meta property="article:section" content={articleSection} />}

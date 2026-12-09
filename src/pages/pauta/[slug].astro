@@ -1,12 +1,13 @@
 ---
 import { PAUTA_REDIRECTS } from '../../data/redirects';
-import { imageSrcset } from '../../lib/image-variants';
+import { coverImageSet, imageSrcset } from '../../lib/image-variants';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { fetchPautaBySlug, fetchPautaList } from '../../lib/supabase';
-import { SITE_URL, SOCIAL_PROFILES, AUTHOR_PROFILES, slugifyAuthor } from '../../data/site';
+import { SITE_URL, SOCIAL_PROFILES, AUTHOR_PROFILES, ORGANIZATION_AUTHORS, slugifyAuthor } from '../../data/site';
 import { editorialHref, editorialLinks } from '../../lib/editorial-links';
 import { rankRelated } from '../../lib/related';
+import { temasDaPauta } from '../../data/temas';
 
 const { slug } = Astro.params;
 // Só a pauta pedida vem com texto; as candidatas a relacionadas vêm da lista leve (sem texto).
@@ -42,6 +43,7 @@ sectionWords.forEach((words, index) => {
 });
 // Próxima pauta e relacionadas por afinidade de assunto (tags, editoria, título), não pela ordem cronológica.
 const ranked = rankRelated(pauta, candidates);
+const temas = temasDaPauta(pauta);
 const nextPauta = ranked[0] ?? null;
 const relatedPautas = ranked.slice(1, 3);
 const inlineReadMore = ranked.find((p) => p.trilha === pauta.trilha) || nextPauta;
@@ -106,7 +108,13 @@ const formatDate = (iso: string) => new Intl.DateTimeFormat('pt-BR', {
   month: 'long',
   year: 'numeric',
 }).format(new Date(iso));
-const formattedDate = formatDate(pauta.dataISO);
+const formatDateTime = (iso: string) => {
+  const parts = new Intl.DateTimeFormat('pt-BR', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo',
+  }).formatToParts(new Date(iso));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('day')} ${get('month').replace('.', '')} ${get('year')}, ${get('hour')}h${get('minute')}`;
+};
 
 const authorInitials = pauta.autor.nome
   .split(' ')
@@ -127,31 +135,33 @@ const graph: Record<string, unknown>[] = [
     speakable: { '@type': 'SpeakableSpecification', cssSelector: ['h1', '[aria-label="Resumo da pauta"]'] },
     headline: pauta.titulo,
     description: pauta.subtitulo,
-    image: [
-      {
+    // 16:9, 4:3 e 1:1, como o Google pede para artigos; o Discover escolhe o recorte conforme a tela.
+    image: coverImageSet(pauta.imagem.url, SITE_URL).map((img) => ({
         '@type': 'ImageObject',
-        url: pauta.imagem.url,
+        url: img.url,
+        ...(img.width ? { width: img.width, height: img.height } : {}),
         caption: pauta.imagem.alt,
         creditText: pauta.imagem.credito || 'OlhaPauta',
         creator: { '@type': 'Organization', name: 'OlhaPauta', url: 'https://olhapauta.com.br' },
         copyrightNotice: 'Imagem de uso livre ou gerada por IA. Conteúdo © OlhaPauta.',
         license: 'https://olhapauta.com.br/termos-e-direitos-autorais',
         acquireLicensePage: 'https://olhapauta.com.br/contato',
-      },
-    ],
+    })),
     datePublished: pauta.dataISO,
     dateModified: pauta.atualizadoISO,
     inLanguage: 'pt-BR',
     articleSection: pauta.trilhaLabel,
     keywords: pauta.tags.join(', '),
-    author: {
-      '@type': 'Person',
-      '@id': `${authorUrl}#person`,
-      name: pauta.autor.nome,
-      jobTitle: pauta.autor.cargo,
-      url: authorUrl,
-      ...(AUTHOR_PROFILES[authorSlug]?.length ? { sameAs: AUTHOR_PROFILES[authorSlug] } : {}),
-    },
+    author: ORGANIZATION_AUTHORS.has(authorSlug)
+      ? { '@type': 'Organization', '@id': `${authorUrl}#person`, name: pauta.autor.nome, url: authorUrl }
+      : {
+          '@type': 'Person',
+          '@id': `${authorUrl}#person`,
+          name: pauta.autor.nome,
+          jobTitle: pauta.autor.cargo,
+          url: authorUrl,
+          ...(AUTHOR_PROFILES[authorSlug]?.length ? { sameAs: AUTHOR_PROFILES[authorSlug] } : {}),
+        },
     publisher: {
       '@type': ['Organization', 'NewsMediaOrganization'],
       '@id': 'https://olhapauta.com.br/#organization',
@@ -249,6 +259,8 @@ const jsonLd = {
   title={pauta.titulo.length > 70 ? pauta.titulo : `${pauta.titulo} | OlhaPauta`}
   description={pauta.subtitulo}
   ogImage={pauta.imagem.url}
+  ogImageSize={coverImageSet(pauta.imagem.url, SITE_URL)[0]?.width ? [1600, 900] : undefined}
+  ogImageAlt={pauta.imagem.alt}
   ogType="article"
   canonicalPath={`/pauta/${pauta.slug}`}
   publishedTime={pauta.dataISO}
@@ -269,8 +281,17 @@ const jsonLd = {
         >
           {pauta.trilhaLabel}
         </a>
+        <!-- Assinatura junto ao título (E-E-A-T): quem responde pela pauta, com link para a página do autor -->
         <div class="mt-0.5">
-          <time datetime={pauta.dataISO}>{formattedDate}</time>
+          Por <a href={`/autor/${authorSlug}`} rel="author" class="font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:underline underline-offset-2">{pauta.autor.nome}</a>
+          <span aria-hidden="true"> · </span>
+          <time datetime={pauta.dataISO}>{formatDateTime(pauta.dataISO)}</time>
+          {pauta.atualizadoISO && (
+            <>
+              <span aria-hidden="true"> · </span>
+              Atualizado em <time datetime={pauta.atualizadoISO}>{formatDateTime(pauta.atualizadoISO)}</time>
+            </>
+          )}
         </div>
       </div>
 
@@ -675,6 +696,22 @@ const jsonLd = {
         <AdSlot slotName="after-article" slotId="9236458588" format="multiplex" minHeight="min-h-[280px]" />
       )}
 
+      <!-- Temas: links para as páginas de tema (autoridade de assunto para o Google) -->
+      {temas.length > 0 && (
+        <nav aria-label="Temas desta pauta" class="mt-10 flex flex-wrap items-center gap-2">
+          <span class="text-[12px] font-semibold uppercase tracking-[0.05em] text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)] mr-1">Temas</span>
+          {temas.map((t) => (
+            <a
+              href={`/tema/${t.slug}`}
+              class="inline-flex items-center gap-2 rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:border-[var(--color-ink)] dark:hover:border-[var(--color-dark-ink)] transition-colors"
+            >
+              <span class="inline-block h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] dark:bg-[var(--color-dark-accent)]" aria-hidden="true"></span>
+              {t.nome}
+            </a>
+          ))}
+        </nav>
+      )}
+
       <!-- Author Credit (E-E-A-T) -->
       <div class="mt-8 flex items-center gap-3 border-t border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] pt-6">
         <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-ink)] dark:bg-[var(--color-dark-ink)] text-xs font-semibold text-[var(--color-paper)] dark:text-[var(--color-dark-paper)]">
@@ -682,7 +719,7 @@ const jsonLd = {
         </div>
         <div>
           <p class="text-sm font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-            {pauta.autor.nome}
+            <a href={`/autor/${authorSlug}`} rel="author" class="hover:underline underline-offset-2">{pauta.autor.nome}</a>
           </p>
           <p class="text-xs text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
             {pauta.autor.cargo} · {pauta.atualizadoISO ? 'Atualizado em ' : 'Publicado em '}
