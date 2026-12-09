@@ -20,6 +20,9 @@ const LEGACY_CREDITS = [
 ];
 const STOCK_BEFORE = '2026-12-10T03:00:00Z';
 const PER_RUN = 3;
+// Custo zero: no máximo 20 tentativas de capa antiga por dia (~3 mil dos 10 mil neurônios grátis com o FLUX.2 klein 4B).
+// O resto da cota fica para as 12 capas novas do piloto, que importam mais para o Discover.
+const DAILY_CAP = 20;
 
 type KV = { get(key: string): Promise<string | null>; put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void> };
 const respond = (body: unknown, status = 200) =>
@@ -35,17 +38,23 @@ export const POST: APIRoute = async (context) => {
   const kv = (cfEnv as Record<string, unknown>)?.SESSION as KV | undefined;
   if (kv && await kv.get('covers:quota-exhausted')) return respond({ ok: true, skipped: 'Cota diária de imagens esgotada; volta na próxima renovação.' });
 
+  const dayKey = `covers:count:${new Date().toISOString().slice(0, 10)}`;
+  let used = Number(kv ? await kv.get(dayKey) : 0) || 0;
+  if (used >= DAILY_CAP) return respond({ ok: true, skipped: `Limite diário de ${DAILY_CAP} capas antigas atingido.` });
+
   const { data: rows, error: dbError } = await client.from('pautas')
     .select('id, slug, imagem_credito, published_at')
     .eq('status', 'published')
     .or(`imagem_credito.in.(${LEGACY_CREDITS.map((c) => `"${c}"`).join(',')}),and(imagem_credito.ilike.*Pixabay*,published_at.lt.${STOCK_BEFORE}),and(imagem_credito.ilike.*Pexels*,published_at.lt.${STOCK_BEFORE})`)
     .order('published_at', { ascending: false })
-    .limit(PER_RUN);
+    .limit(Math.min(PER_RUN, DAILY_CAP - used));
   if (dbError) return respond({ ok: false, error: dbError.message }, 500);
   if (!rows?.length) return respond({ ok: true, pendentes: 0 });
 
   const results: { slug: string; resultado: string }[] = [];
   for (const row of rows) {
+    used += 1;
+    await kv?.put(dayKey, String(used), { expirationTtl: 2 * 86_400 });
     const inner = new Request(new URL('/api/admin/refresh-pauta', request.url), {
       method: 'POST',
       headers: { Authorization: request.headers.get('Authorization') ?? '', 'Content-Type': 'application/json' },

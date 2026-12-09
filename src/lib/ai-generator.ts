@@ -1257,45 +1257,40 @@ export async function generateCoverImage(
         ? settings.image_model.trim()
         : '@cf/black-forest-labs/flux-1-schnell';
 
-    // Capas do Discover: FLUX.2 [dev] (fotorrealista); se falhar, Klein 9B e depois o modelo configurado.
-    const selected = input.preferDiscoverSize && (model.endsWith('/flux-1-schnell') || model.includes('/flux-2-klein'))
-      ? '@cf/black-forest-labs/flux-2-dev' : model;
-    let usedModel = selected;
-    let result: unknown;
-    if (selected.includes('/flux-2-')) {
+    // Custo zero: o plano grátis da Cloudflare dá 10 mil neurônios por dia. Uma capa 1280x720 custa ~156 neurônios
+    // no FLUX.2 klein 4B (cerca de 64 por dia), contra ~1.000 no FLUX.2 dev e ~1.364 no klein 9B (7 a 10 por dia).
+    // Capas do Discover: klein 4B; se falhar, FLUX.1 schnell (~67 neurônios). Cota esgotada (4006) não tenta outro
+    // modelo, porque a cota é a mesma para todos: o piloto cai direto para a foto de banco de imagens.
+    const runFlux2 = (modelId: string) => {
       const form = new FormData();
       form.set('prompt', artDirection);
       form.set('width', '1280');
       form.set('height', '720');
       const encoded = new Response(form);
+      return aiBinding.run(modelId, { multipart: { body: encoded.body, contentType: encoded.headers.get('content-type') } });
+    };
+    const runModel = (modelId: string) => modelId.includes('/flux-2-')
+      ? runFlux2(modelId)
+      : aiBinding.run(modelId, modelId.includes('flux') ? { prompt: artDirection, steps: 6 } : { prompt: artDirection, width: 1280, height: 720 });
+    const chain = input.preferDiscoverSize
+      ? ['@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-1-schnell']
+      : [model];
+    let usedModel = chain[0];
+    let result: unknown;
+    let lastError: unknown;
+    for (const candidate of chain) {
+      usedModel = candidate;
       try {
-        result = await aiBinding.run(selected, {
-          multipart: { body: encoded.body, contentType: encoded.headers.get('content-type') },
-        });
+        result = await runModel(candidate);
+        lastError = undefined;
+        break;
       } catch (error) {
-        if (selected === model) throw error;
-        console.error(`[capa] ${selected} falhou: ${(error as Error).message}`);
-        usedModel = '@cf/black-forest-labs/flux-2-klein-9b';
-        const retry = new FormData();
-        retry.set('prompt', artDirection);
-        retry.set('width', '1280');
-        retry.set('height', '720');
-        const retryBody = new Response(retry);
-        try {
-          result = await aiBinding.run(usedModel, {
-            multipart: { body: retryBody.body, contentType: retryBody.headers.get('content-type') },
-          });
-        } catch {
-          usedModel = model;
-          result = await aiBinding.run(model, { prompt: artDirection, steps: 6 });
-        }
+        lastError = error;
+        console.error(`[capa] ${candidate} falhou: ${(error as Error).message}`);
+        if (/4006|neurons|daily free allocation/i.test((error as Error).message)) break;
       }
-    } else {
-      const params = model.includes('flux')
-        ? { prompt: artDirection, steps: 6 }
-        : { prompt: artDirection, width: 1280, height: 720 };
-      result = await aiBinding.run(model, params);
     }
+    if (lastError) throw lastError;
     if (result && typeof result === 'object' && 'image' in result && typeof (result as { image?: string }).image === 'string') {
       return {
         bytes: base64ToUint8Array((result as { image: string }).image),
