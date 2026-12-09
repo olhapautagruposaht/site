@@ -3,7 +3,7 @@ import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import * as v from 'valibot';
 import { autoLinkInternal } from './auto-links';
-import { COVER_BRIEF_PT, coverPrompt } from './cover-direction';
+import { ART_DIRECTOR_BRIEF, COVER_BRIEF_PT, coverPrompt } from './cover-direction';
 import { draftSchema, ensureOpening, ensureSourceLink, stripUnknownLinks, findSimilarTitle, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
 import type { PautaPayload } from './editorial-validator';
 import { FORMATOS, type FormatoEditorial } from './editorial-formats';
@@ -1046,49 +1046,29 @@ RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
   // A escolhida passa por checagem objetiva e por nova revisão de fatos; se piorar algo, fica o título original.
   if (sources.length) {
     try {
-      const bodyText = JSON.stringify([draft.subtitulo, draft.resumo_curto, draft.tldr, draft.conteudo]);
-      const recentTitles = existing.filter((p) => p.public !== false).slice(0, 12).map((p) => p.titulo);
-      const result = await callProviderJson<{ opcoes?: string[]; escolhido?: number; motivo?: string }>(
-        settings,
-        `Você vai titular esta matéria do OlhaPauta para o Google Discover e a Busca.
-Escreva 5 títulos alternativos no padrão das manchetes que mais rendem no Google Discover brasileiro: frase completa e específica de 80 a 130 caracteres, com quem (nomeado) + verbo forte + o dado mais concreto do texto (número, valor em R$, data, lugar, prazo) + a consequência ou o detalhe que desperta curiosidade. Varie a estrutura entre eles (fato com número e consequência; fato e prazo; contraste com "mas"; pergunta concreta do leitor; detalhe surpreendente do texto). Depois escolha, entre os 5 e o título atual, o que mais provavelmente leva o leitor brasileiro a clicar SEM prometer mais do que o texto entrega.
-Regras: entre 80 e 130 caracteres; sujeito e verbo; nomeie a empresa, o produto ou o órgão; nada de "o que muda", "entenda", "saiba", "veja", "confira", "tudo sobre"; sem ponto final; no máximo um dois-pontos; nenhum número, nome ou promessa que não esteja no texto; sem caixa alta nem exclamação.
-Evite repetir a estrutura destes títulos recentes do site: ${JSON.stringify(recentTitles)}
-${input.titleHint ?? ''}
-TÍTULO ATUAL: ${draft.titulo}
-MATÉRIA: ${bodyText.slice(0, 6000)}
-Retorne JSON {"opcoes": [5 títulos], "escolhido": índice 0-4 do melhor, ou -1 para manter o atual, "motivo": "frase curta"}.`,
-        1200,
-        60000,
-        'Você é o editor de títulos do OlhaPauta: precisão primeiro, clique depois. Retorne apenas JSON.'
-      );
-      const options = (result?.opcoes ?? []).filter((t): t is string => typeof t === 'string').map((t) => t.trim().replace(/\s+/g, ' '));
-      const pick = typeof result?.escolhido === 'number' ? result.escolhido : -1;
-      // Ordem de tentativa: o escolhido primeiro, depois os demais (se o escolhido falhar nas checagens).
-      const ordered = pick >= 0 && options[pick] ? [options[pick], ...options.filter((_, i) => i !== pick)] : [];
-      const archive = existing.map((p) => ({ titulo: p.titulo, id: p.slug }));
-      const checks = options.map((t) => {
-        const problems = titleProblems(t, bodyText);
-        if (findSimilarTitle(t, archive)) problems.push('parecido com pauta publicada');
-        return { titulo: t, problemas: problems };
+      const headline = await proposeHeadlines(settings, {
+        titulo: draft.titulo,
+        bodyText: JSON.stringify([draft.subtitulo, draft.resumo_curto, draft.tldr, draft.conteudo]),
+        recentTitles: existing.filter((p) => p.public !== false).slice(0, 12).map((p) => p.titulo),
+        archive: existing.map((p) => ({ titulo: p.titulo })),
+        titleHint: input.titleHint,
       });
       titleChoice = {
-        anterior: draft.titulo, opcoes: options, motivo: result?.motivo ?? '',
-        editor: pick >= 0 ? options[pick] : 'manter o atual',
-        reprovadas: checks.filter((c) => c.problemas.length).map((c) => `${c.titulo} (${c.problemas.join(', ')})`),
+        anterior: draft.titulo, opcoes: headline.options, motivo: headline.motivo,
+        editor: headline.pick >= 0 ? headline.options[headline.pick] : 'manter o atual',
+        reprovadas: headline.rejected,
       };
-      const valid = pick < 0 ? undefined : ordered.find((t) => t !== draft.titulo && !checks.find((c) => c.titulo === t)?.problemas.length);
-      if (!valid) {
-        titleChoice.resultado = pick < 0 ? 'o editor preferiu o título atual' : 'nenhuma opção passou nas checagens; ficou o título atual';
+      if (!headline.valid) {
+        titleChoice.resultado = headline.pick < 0 ? 'o editor preferiu o título atual' : 'nenhuma opção passou nas checagens; ficou o título atual';
       } else {
-        const candidate = { ...draft, titulo: valid };
+        const candidate = { ...draft, titulo: headline.valid };
         const titleReview = await audit(candidate);
         if (titleReview.blockers.length <= review.blockers.length && titleReview.evidence.some((item) => item.confirmed)) {
-          titleChoice = { ...titleChoice, escolhido: valid, resultado: 'título trocado' };
+          titleChoice = { ...titleChoice, escolhido: headline.valid, resultado: 'título trocado' };
           draft = candidate;
           review = titleReview;
         } else {
-          titleChoice.resultado = `a revisão de fatos recusou "${valid}"; ficou o título atual`;
+          titleChoice.resultado = `a revisão de fatos recusou "${headline.valid}"; ficou o título atual`;
         }
       }
     } catch (e) {
@@ -1098,56 +1078,18 @@ Retorne JSON {"opcoes": [5 títulos], "escolhido": índice 0-4 do melhor, ou -1 
   }
 
   // Polimento final: reescreve só os parágrafos que ainda têm tique de texto automático.
-  // Cada troca só entra se mantiver os mesmos links e números e sair sem tique; fatos não mudam.
   try {
     const styleBefore = checkEditorialStyle(draft);
-    const sections = structuredClone(draft.conteudo) as typeof draft.conteudo;
-    const targets: { get: () => string; set: (text: string) => void }[] = [];
-    for (const section of sections) {
-      (section.paragraphs ?? []).forEach((text, i) => {
-        if (ticsIn(text).length) targets.push({ get: () => section.paragraphs![i], set: (t) => { section.paragraphs![i] = t; } });
-      });
-      for (const subsection of section.subsections ?? []) {
-        subsection.paragraphs.forEach((text, i) => {
-          if (ticsIn(text).length) targets.push({ get: () => subsection.paragraphs[i], set: (t) => { subsection.paragraphs[i] = t; } });
-        });
-      }
-    }
-    if (targets.length && targets.length <= 15) {
-      const originals = targets.map((t) => t.get());
-      const result = await callProviderJson<{ paragrafos?: string[] }>(
-        settings,
-        `Reescreva cada parágrafo abaixo removendo as expressões indicadas e dizendo a coisa concreta no lugar (quem, quanto, quando, o que fazer).
-Não mude fatos, números, nomes, datas nem links Markdown [texto](url): mantenha todos exatamente como estão. Não acrescente informação nova. Mantenha o tamanho parecido. Sem travessão.
-PARÁGRAFOS: ${JSON.stringify(originals.map((text) => ({ texto: text, remover: ticsIn(text) })))}
-Retorne JSON {"paragrafos": [os parágrafos reescritos, na mesma ordem]}.`,
-        3000,
-        60000,
-        'Você é o copidesque do OlhaPauta: corta vícios de texto automático sem mexer na apuração. Retorne apenas JSON.'
-      );
-      const links = (text: string) => [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]).sort().join('|');
-      const nums = (text: string) => (text.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join('|');
-      let changed = 0;
-      (result?.paragrafos ?? []).forEach((text, i) => {
-        const before = originals[i];
-        if (typeof text !== 'string' || !before) return;
-        const next = text.trim();
-        const ratio = next.length / before.length;
-        if (links(next) === links(before) && nums(next) === nums(before) && !ticsIn(next).length && !/[—–]/.test(next) && ratio > 0.6 && ratio < 1.4) {
-          targets[i].set(next);
-          changed++;
-        }
-      });
-      if (changed) {
-        draft = { ...draft, conteudo: sections };
-        const styleAfter = checkEditorialStyle(draft);
-        review = {
-          ...review,
-          blockers: [...review.blockers.filter((b) => !styleBefore.blockers.includes(b)), ...styleAfter.blockers],
-          estilo: styleAfter.fixes,
-          estiloReescrever: styleAfter.needsRewrite,
-        };
-      }
+    const polished = await polishTicParagraphs(settings, draft.conteudo);
+    if (polished.changed) {
+      draft = { ...draft, conteudo: polished.conteudo };
+      const styleAfter = checkEditorialStyle(draft);
+      review = {
+        ...review,
+        blockers: [...review.blockers.filter((b) => !styleBefore.blockers.includes(b)), ...styleAfter.blockers],
+        estilo: styleAfter.fixes,
+        estiloReescrever: styleAfter.needsRewrite,
+      };
     }
   } catch (e) {
     console.error('[estilo] polimento final falhou:', (e as Error).message);
@@ -1163,6 +1105,119 @@ Retorne JSON {"paragrafos": [os parágrafos reescritos, na mesma ordem]}.`,
   draft = { ...draft, conteudo: linking.conteudo };
 
   return { draft, webSearchUsed, review: { ...review, revised, internalLinks: linking.added.length, titulo: titleChoice } };
+}
+
+// ---------- Etapas reaproveitáveis (pauta nova e atualização de pautas publicadas) ----------
+
+/**
+ * Gera 5 manchetes no padrão Discover e devolve a escolhida pelo editor que passou nas checagens objetivas
+ * (tamanho, fórmula, tique, número ausente do texto, semelhança com o acervo). Não confere fatos: quem chama decide.
+ */
+export async function proposeHeadlines(
+  settings: AiSettings,
+  input: { titulo: string; bodyText: string; recentTitles: string[]; archive: { titulo: string }[]; titleHint?: string }
+): Promise<{ options: string[]; pick: number; motivo: string; rejected: string[]; valid?: string }> {
+  const result = await callProviderJson<{ opcoes?: string[]; escolhido?: number; motivo?: string }>(
+    settings,
+    `Você vai titular esta matéria do OlhaPauta para o Google Discover.
+Escreva 5 títulos alternativos no padrão das manchetes que mais rendem no Google Discover brasileiro: frase completa e específica de 80 a 130 caracteres, com quem (nomeado) + verbo forte + o dado mais concreto do texto (número, valor em R$, data, lugar, prazo) + a consequência ou o detalhe que desperta curiosidade. Varie a estrutura entre eles (fato com número e consequência; fato e prazo; contraste com "mas"; pergunta concreta do leitor; detalhe surpreendente do texto). Depois escolha, entre os 5 e o título atual, o que mais provavelmente leva o leitor brasileiro a clicar SEM prometer mais do que o texto entrega.
+Regras: entre 80 e 130 caracteres; sujeito e verbo; nomeie a empresa, o produto ou o órgão; nada de "o que muda", "entenda", "saiba", "veja", "confira", "tudo sobre"; sem ponto final; no máximo um dois-pontos; nenhum número, nome ou promessa que não esteja no texto; sem caixa alta nem exclamação.
+Evite repetir a estrutura destes títulos recentes do site: ${JSON.stringify(input.recentTitles)}
+${input.titleHint ?? ''}
+TÍTULO ATUAL: ${input.titulo}
+MATÉRIA: ${input.bodyText.slice(0, 6000)}
+Retorne JSON {"opcoes": [5 títulos], "escolhido": índice 0-4 do melhor, ou -1 para manter o atual, "motivo": "frase curta"}.`,
+    1200,
+    60000,
+    'Você é o editor de títulos do OlhaPauta: precisão primeiro, clique depois. Retorne apenas JSON.'
+  );
+  const options = (result?.opcoes ?? []).filter((t): t is string => typeof t === 'string').map((t) => t.trim().replace(/\s+/g, ' '));
+  const pick = typeof result?.escolhido === 'number' ? result.escolhido : -1;
+  const checks = options.map((t) => {
+    const problems = titleProblems(t, input.bodyText);
+    if (findSimilarTitle(t, input.archive)) problems.push('parecido com pauta publicada');
+    return { titulo: t, problemas: problems };
+  });
+  // O escolhido primeiro; se ele falhar nas checagens, o próximo que passar.
+  const ordered = pick >= 0 && options[pick] ? [options[pick], ...options.filter((_, i) => i !== pick)] : [];
+  const valid = ordered.find((t) => t !== input.titulo && !checks.find((c) => c.titulo === t)?.problemas.length);
+  return {
+    options, pick, motivo: result?.motivo ?? '', valid,
+    rejected: checks.filter((c) => c.problemas.length).map((c) => `${c.titulo} (${c.problemas.join(', ')})`),
+  };
+}
+
+/**
+ * Reescreve só os parágrafos com tique de texto automático. Cada troca só entra se mantiver os mesmos links
+ * e números, sair sem tique e com tamanho parecido: fatos não mudam.
+ */
+export async function polishTicParagraphs<T extends { paragraphs?: string[]; subsections?: { paragraphs: string[] }[] }>(
+  settings: AiSettings,
+  conteudo: T[]
+): Promise<{ conteudo: T[]; changed: number }> {
+  const sections = structuredClone(conteudo);
+  const targets: { get: () => string; set: (text: string) => void }[] = [];
+  for (const section of sections) {
+    (section.paragraphs ?? []).forEach((text, i) => {
+      if (ticsIn(text).length) targets.push({ get: () => section.paragraphs![i], set: (t) => { section.paragraphs![i] = t; } });
+    });
+    for (const subsection of section.subsections ?? []) {
+      subsection.paragraphs.forEach((text, i) => {
+        if (ticsIn(text).length) targets.push({ get: () => subsection.paragraphs[i], set: (t) => { subsection.paragraphs[i] = t; } });
+      });
+    }
+  }
+  if (!targets.length || targets.length > 20) return { conteudo, changed: 0 };
+  const originals = targets.map((t) => t.get());
+  const result = await callProviderJson<{ paragrafos?: string[] }>(
+    settings,
+    `Reescreva cada parágrafo abaixo removendo as expressões indicadas e dizendo a coisa concreta no lugar (quem, quanto, quando, o que fazer).
+Não mude fatos, números, nomes, datas nem links Markdown [texto](url): mantenha todos exatamente como estão. Não acrescente informação nova. Mantenha o tamanho parecido. Sem travessão.
+PARÁGRAFOS: ${JSON.stringify(originals.map((text) => ({ texto: text, remover: ticsIn(text) })))}
+Retorne JSON {"paragrafos": [os parágrafos reescritos, na mesma ordem]}.`,
+    4000,
+    60000,
+    'Você é o copidesque do OlhaPauta: corta vícios de texto automático sem mexer na apuração. Retorne apenas JSON.'
+  );
+  const links = (text: string) => [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]).sort().join('|');
+  const nums = (text: string) => (text.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join('|');
+  let changed = 0;
+  (result?.paragrafos ?? []).forEach((text, i) => {
+    const before = originals[i];
+    if (typeof text !== 'string' || !before) return;
+    const next = text.trim();
+    const ratio = next.length / before.length;
+    if (links(next) === links(before) && nums(next) === nums(before) && !ticsIn(next).length && !/[—–]/.test(next) && ratio > 0.6 && ratio < 1.4) {
+      targets[i].set(next);
+      changed++;
+    }
+  });
+  return { conteudo: changed ? sections : conteudo, changed };
+}
+
+/**
+ * Diretor de arte: escreve a cena da capa específica desta pauta (em inglês, para o modelo de imagem)
+ * e o texto alternativo em português. Devolve null se falhar; quem chama usa a cena padrão.
+ */
+export async function artDirectCover(
+  settings: AiSettings,
+  input: { titulo: string; trilha: string; resumo?: string; pedido?: string }
+): Promise<{ cena: string; alt?: string; enquadramento?: string } | null> {
+  try {
+    const directed = await callProviderJson<{ cena?: string; alt?: string; enquadramento?: string }>(
+      settings,
+      `${ART_DIRECTOR_BRIEF}\nTÍTULO: ${input.titulo}\nRESUMO: ${input.resumo ?? ''}\nEDITORIA: ${input.trilha}\nDESCRIÇÃO DA IMAGEM PEDIDA PELO REDATOR: ${input.pedido ?? ''}`,
+      700,
+      40000,
+      'Você é diretor de fotografia de uma redação. Retorne apenas JSON.'
+    );
+    if (typeof directed?.cena !== 'string' || directed.cena.trim().length < 40) return null;
+    const alt = typeof directed.alt === 'string' && directed.alt.trim().length > 15 ? directed.alt.trim().replace(/[—–]/g, ',').slice(0, 180) : undefined;
+    return { cena: directed.cena.trim(), alt, enquadramento: directed.enquadramento };
+  } catch (e) {
+    console.error('[capa] diretor de arte falhou:', (e as Error).message);
+    return null;
+  }
 }
 
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -1187,7 +1242,8 @@ export async function generateCoverImage(
           ? 'openai'
           : 'cloudflare';
 
-  // Direção de arte única (src/lib/cover-direction.ts): pessoa em cena concreta, sem data center nem texto.
+  // Direção de arte (src/lib/cover-direction.ts): cena escrita por artDirectCover ou pedida pelo editor;
+  // sem ela, a cena padrão da editoria.
   const artDirection = coverPrompt(input.titulo, input.trilha, input.customPrompt);
 
   // 1. Cloudflare Workers AI (100% FREE inside your Cloudflare account — zero API key!)
@@ -1201,8 +1257,9 @@ export async function generateCoverImage(
         ? settings.image_model.trim()
         : '@cf/black-forest-labs/flux-1-schnell';
 
-    const selected = input.preferDiscoverSize && model.endsWith('/flux-1-schnell')
-      ? '@cf/black-forest-labs/flux-2-klein-4b' : model;
+    // Capas do Discover: FLUX.2 [dev] (fotorrealista); se falhar, Klein 9B e depois o modelo configurado.
+    const selected = input.preferDiscoverSize && (model.endsWith('/flux-1-schnell') || model.includes('/flux-2-klein'))
+      ? '@cf/black-forest-labs/flux-2-dev' : model;
     let usedModel = selected;
     let result: unknown;
     if (selected.includes('/flux-2-')) {
@@ -1217,8 +1274,21 @@ export async function generateCoverImage(
         });
       } catch (error) {
         if (selected === model) throw error;
-        usedModel = model;
-        result = await aiBinding.run(model, { prompt: artDirection, steps: 6 });
+        console.error(`[capa] ${selected} falhou: ${(error as Error).message}`);
+        usedModel = '@cf/black-forest-labs/flux-2-klein-9b';
+        const retry = new FormData();
+        retry.set('prompt', artDirection);
+        retry.set('width', '1280');
+        retry.set('height', '720');
+        const retryBody = new Response(retry);
+        try {
+          result = await aiBinding.run(usedModel, {
+            multipart: { body: retryBody.body, contentType: retryBody.headers.get('content-type') },
+          });
+        } catch {
+          usedModel = model;
+          result = await aiBinding.run(model, { prompt: artDirection, steps: 6 });
+        }
       }
     } else {
       const params = model.includes('flux')

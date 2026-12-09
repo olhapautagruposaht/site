@@ -42,13 +42,83 @@ const PRIME_SLOTS_BY_LIMIT: Record<number, { h: number; m: number; label: string
     { h: 18, m: 30, label: '18h30' },
     { h: 20, m: 30, label: '20h30' },
   ],
+  7: [
+    { h: 7, m: 0, label: '07h00' },
+    { h: 9, m: 0, label: '09h00' },
+    { h: 11, m: 0, label: '11h00' },
+    { h: 13, m: 0, label: '13h00' },
+    { h: 15, m: 30, label: '15h30' },
+    { h: 18, m: 0, label: '18h00' },
+    { h: 20, m: 30, label: '20h30' },
+  ],
+  8: [
+    { h: 6, m: 30, label: '06h30' },
+    { h: 8, m: 30, label: '08h30' },
+    { h: 10, m: 30, label: '10h30' },
+    { h: 12, m: 30, label: '12h30' },
+    { h: 14, m: 30, label: '14h30' },
+    { h: 16, m: 30, label: '16h30' },
+    { h: 18, m: 30, label: '18h30' },
+    { h: 20, m: 30, label: '20h30' },
+  ],
+  9: [
+    { h: 6, m: 30, label: '06h30' },
+    { h: 8, m: 0, label: '08h00' },
+    { h: 9, m: 30, label: '09h30' },
+    { h: 11, m: 30, label: '11h30' },
+    { h: 13, m: 0, label: '13h00' },
+    { h: 15, m: 0, label: '15h00' },
+    { h: 17, m: 0, label: '17h00' },
+    { h: 18, m: 30, label: '18h30' },
+    { h: 20, m: 30, label: '20h30' },
+  ],
+  10: [
+    { h: 6, m: 30, label: '06h30' },
+    { h: 8, m: 0, label: '08h00' },
+    { h: 9, m: 30, label: '09h30' },
+    { h: 11, m: 0, label: '11h00' },
+    { h: 12, m: 30, label: '12h30' },
+    { h: 14, m: 0, label: '14h00' },
+    { h: 15, m: 30, label: '15h30' },
+    { h: 17, m: 30, label: '17h30' },
+    { h: 19, m: 0, label: '19h00' },
+    { h: 20, m: 30, label: '20h30' },
+  ],
+  11: [
+    { h: 6, m: 30, label: '06h30' },
+    { h: 7, m: 30, label: '07h30' },
+    { h: 8, m: 30, label: '08h30' },
+    { h: 10, m: 0, label: '10h00' },
+    { h: 11, m: 30, label: '11h30' },
+    { h: 12, m: 30, label: '12h30' },
+    { h: 14, m: 0, label: '14h00' },
+    { h: 15, m: 30, label: '15h30' },
+    { h: 17, m: 0, label: '17h00' },
+    { h: 18, m: 30, label: '18h30' },
+    { h: 20, m: 30, label: '20h30' },
+  ],
+  12: [
+    { h: 6, m: 30, label: '06h30' },
+    { h: 7, m: 30, label: '07h30' },
+    { h: 8, m: 30, label: '08h30' },
+    { h: 10, m: 0, label: '10h00' },
+    { h: 11, m: 30, label: '11h30' },
+    { h: 12, m: 30, label: '12h30' },
+    { h: 14, m: 0, label: '14h00' },
+    { h: 15, m: 30, label: '15h30' },
+    { h: 17, m: 0, label: '17h00' },
+    { h: 18, m: 30, label: '18h30' },
+    { h: 20, m: 0, label: '20h00' },
+    { h: 21, m: 30, label: '21h30' },
+  ],
 };
 
-/** Máximo de pautas por dia. Os horários acima mantêm 90 min entre si (regra do banco, migration 009). */
-export const MAX_DAILY_LIMIT = 6;
-export type DailyLimit = 2 | 3 | 4 | 5 | 6;
+/** Máximo de pautas por dia. Os horários acima mantêm pelo menos 60 min entre si (regra do banco, migration 011). */
+export const MAX_DAILY_LIMIT = 12;
+export const MIN_GAP_MINUTES = 60;
+export type DailyLimit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
-/** Aceita 2 a 6; qualquer outro valor cai no padrão 3. */
+/** Aceita 2 a 12; qualquer outro valor cai no padrão 3. */
 export function normalizeDailyLimit(value: unknown): DailyLimit {
   const n = Math.round(Number(value));
   return n >= 2 && n <= MAX_DAILY_LIMIT ? (n as DailyLimit) : 3;
@@ -116,7 +186,7 @@ export function findNextPrimeSlot(
       if (slotDate.getTime() < minTs) continue;
 
       const hasCollision = validDates.some(
-        (d) => Math.abs(d.getTime() - slotDate.getTime()) < 90 * 60 * 1000
+        (d) => Math.abs(d.getTime() - slotDate.getTime()) < MIN_GAP_MINUTES * 60 * 1000
       );
       if (hasCollision) continue;
 

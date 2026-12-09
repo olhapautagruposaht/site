@@ -5,7 +5,7 @@ import {
   getServiceSupabase,
   isAdminAuthenticated,
 } from '../../../lib/admin-auth';
-import { generateCoverImage, type AiSettings } from '../../../lib/ai-generator';
+import { artDirectCover, generateCoverImage, type AiSettings } from '../../../lib/ai-generator';
 import { slugify } from '../../../lib/editorial-validator';
 import { inspectCover } from '../../../lib/cover-quality';
 import { detectImageMimeFromMagicBytes } from '../../../lib/security';
@@ -65,10 +65,14 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       );
     }
 
+    // Diretor de arte: cena específica da pauta (padrão quando há título; desliga com art_direct: false)
+    const directed = titulo && body?.art_direct !== false
+      ? await artDirectCover(effectiveSettings, { titulo, trilha, resumo: String(body?.resumo || '').slice(0, 600), pedido: customPrompt })
+      : null;
     const generated = await generateCoverImage(effectiveSettings, {
       titulo: titulo || customPrompt,
       trilha,
-      customPrompt: customPrompt || undefined,
+      customPrompt: directed?.cena || customPrompt || undefined,
       preferDiscoverSize: true, // toda capa nasce em 16:9 para o Google Discover
     });
     const mime = detectImageMimeFromMagicBytes(generated.bytes);
@@ -98,6 +102,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         url: publicData.publicUrl,
         path,
         providerUsed: generated.providerUsed,
+        alt: directed?.alt,
+        scene: directed?.cena,
         ...(stored.webp ? { width: 1600, height: 900, discoverReady: true } : dimensions),
       }),
       { status: 200, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }

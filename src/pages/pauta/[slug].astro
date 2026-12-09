@@ -692,6 +692,38 @@ const jsonLd = {
       </div>
 
       <!-- Compartilhar no fim da pauta (celular: abre a folha nativa com Instagram, WhatsApp etc.) -->
+      <!-- Newsletter no fim do texto: o leitor acabou de ler e já sabe o que o OlhaPauta entrega -->
+      <aside class="mt-12 rounded-[20px] bg-[var(--color-ink)] dark:bg-[var(--color-dark-surface)] dark:ring-1 dark:ring-[var(--color-dark-rule)] p-6 sm:p-8" aria-labelledby="pauta-newsletter-title">
+        <h2 id="pauta-newsletter-title" class="text-[20px] sm:text-[23px] font-bold leading-[1.22] tracking-[-0.022em] text-[var(--color-dark-ink)] text-balance">
+          Receba as próximas pautas de IA no seu e-mail<span class="text-[var(--color-dark-accent)]">.</span>
+        </h2>
+        <p class="mt-2 max-w-[52ch] text-[15px] leading-relaxed text-[var(--color-dark-muted)]">
+          Golpes com IA, ferramentas grátis e o que muda no trabalho, num resumo semanal de 3 minutos.
+        </p>
+        <form data-newsletter-form data-source="pauta" class="mt-5" novalidate>
+          <div class="flex flex-col gap-2.5 sm:flex-row">
+            <label for="pauta-newsletter-email" class="sr-only">Seu e-mail</label>
+            <input
+              id="pauta-newsletter-email"
+              name="email"
+              type="email"
+              required
+              autocomplete="email"
+              inputmode="email"
+              placeholder="voce@exemplo.com"
+              class="min-w-0 flex-1 rounded-full border border-white/15 bg-white/[0.06] px-4 py-3 text-[15px] text-[var(--color-dark-ink)] placeholder:text-white/55 focus:border-white/60 focus:outline-none transition-colors"
+            />
+            <button
+              type="submit"
+              class="rounded-full bg-[var(--color-dark-ink)] px-6 py-3 text-[15px] font-semibold text-[var(--color-ink)] hover:bg-white transition-colors cursor-pointer whitespace-nowrap disabled:cursor-default disabled:opacity-70"
+            >
+              Assinar grátis
+            </button>
+          </div>
+          <p data-newsletter-feedback class="mt-2 min-h-[18px] pl-2 text-[13px] text-[var(--color-dark-muted)]" aria-live="polite"></p>
+        </form>
+      </aside>
+
       <section aria-label="Compartilhar esta pauta" class="mt-10 rounded-2xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)] p-5 sm:p-6" id="end-share">
         <p class="text-[15px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">Gostou? Mande para alguém que precisa ler.</p>
         <div class="mt-4 flex flex-wrap gap-2">

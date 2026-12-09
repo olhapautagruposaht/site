@@ -63,7 +63,7 @@ const TRILHAS = ['all', 'ia', 'tecnologia', 'seguranca', 'negocios', 'guias'];
 export function normalizeConfig(raw: unknown): AutopilotConfig {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const slotsIn = Array.isArray(o.slots) ? o.slots : DEFAULT_AUTOPILOT.slots;
-  const slots: AutopilotSlot[] = slotsIn.slice(0, 6).flatMap((s, i) => {
+  const slots: AutopilotSlot[] = slotsIn.slice(0, 12).flatMap((s, i) => {
     const x = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
     const time = String(x.time ?? '');
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return [];
@@ -188,11 +188,12 @@ export async function advanceRun(
   const blockers = [...(state.blockers ?? [])];
   if (!draft.imagem_url) {
     const img = await call('/api/admin/generate-image', {
-      titulo: draft.titulo, trilha: idea.trilha, prompt: draft.imagem_alt, discover_cover: true,
+      titulo: draft.titulo, trilha: idea.trilha, prompt: draft.imagem_alt, resumo: draft.subtitulo, discover_cover: true,
     });
     if (img.ok) {
       draft.imagem_url = img.data.url;
       draft.imagem_credito = 'Ilustração gerada por IA · OlhaPauta';
+      if (typeof img.data.alt === 'string' && img.data.alt) draft.imagem_alt = img.data.alt; // descreve a cena real da capa
       if (!img.data.discoverReady) blockers.push(`Capa fora do padrão 16:9 com 1200 px (${img.data.width}×${img.data.height}).`);
     } else {
       blockers.push(`Capa não gerada: ${img.data?.error ?? `HTTP ${img.status}`}`);

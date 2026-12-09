@@ -37,19 +37,28 @@ export function coverScene(titulo: string, trilha: Trilha): string {
   return SCENES[trilha] ?? SCENES.ia;
 }
 
-/** Prompt de imagem para os provedores de IA. */
+/** Prompt de imagem para os provedores de IA. `custom` é a cena escrita pelo diretor de arte (artDirectCover). */
 export function coverPrompt(titulo: string, trilha: Trilha, custom?: string): string {
   const subject = custom?.trim() || coverScene(titulo, trilha);
   return [
-    `Editorial photograph for a Brazilian news story titled "${titulo}".`,
-    `Scene: ${subject}.`,
-    'Real photographic style, 35mm lens, natural light, authentic skin tones, candid moment, shallow depth of field.',
-    'One clear focal point in the center third so it stays readable as a small mobile thumbnail; keep the subject inside a 16:9 center crop.',
-    'Strong emotion that matches the story, no posing for the camera.',
-    'No text, no captions, no logos, no brand names, no watermarks, no UI screenshots of real products.',
-    'Do not depict real, identifiable people or celebrities. Avoid data centers, server racks, glowing brains, generic robots and floating code.',
+    `Award-winning editorial news photograph, Brazil. Scene: ${subject}.`,
+    'Shot on a full-frame camera with a 35mm or 50mm lens, available light, true-to-life color with one vivid accent color, rich contrast, crisp focus on the subject, soft natural background blur.',
+    'Candid documentary moment, genuine emotion, no posing, no stock-photo smile. Brazilian people and places with real everyday details.',
+    'Composition: one bold focal point in the center third, readable as a small phone thumbnail; subject fills at least a third of the frame; safe for a 16:9 center crop.',
+    'Absolutely no text, letters, numbers, captions, signs, logos, brand names, watermarks or readable screen interfaces; screens show only soft abstract light.',
+    'No real or famous people. No robots, androids, cyborg faces, glowing brains, circuit patterns, data centers, server racks, holograms or floating code.',
   ].join(' ');
 }
+
+/** Instrução para o diretor de arte (LLM) escrever a cena específica de cada pauta. */
+export const ART_DIRECTOR_BRIEF = `Você é o diretor de fotografia do OlhaPauta, publicação brasileira sobre inteligência artificial. Escreva a cena da foto de capa desta pauta para o Google Discover, onde a imagem decide o clique em meio segundo.
+Regras:
+- A foto conta ESTA história, não o tema geral: mostre a consequência humana concreta (quem é afetado, fazendo o quê, onde), com um objeto ou ambiente específico da pauta (ex.: boleto, maquininha, sala de aula, balcão de loja, carro de aplicativo, hospital, escritório de contabilidade, estúdio de design).
+- Uma pessoa comum brasileira, não identificável, com idade, gênero e etnia coerentes com a história e variados entre as pautas.
+- Escolha UM enquadramento: close nas mãos e no objeto; por cima do ombro; retrato médio reagindo; detalhe do objeto em primeiro plano com a pessoa desfocada; cena ampla do ambiente. Evite "pessoa olhando o celular" quando a história permitir algo mais específico.
+- Emoção legível: preocupação, surpresa, alívio, foco, desconfiança, satisfação.
+- Proibido: texto, letras, logos, marcas, telas legíveis, pessoas reais ou famosas, robôs, rostos de androide, cérebros brilhantes, circuitos, data centers, hologramas, código flutuando.
+Retorne JSON {"cena": "descrição da cena em inglês, 40 a 70 palavras, concreta e fotográfica", "enquadramento": "nome do enquadramento", "alt": "descrição da foto em português para leitores de tela, uma frase de até 140 caracteres, sem 'imagem de'"}.`;
 
 /** Orientação em português para o redator/IA escrever o imagem_alt e escolher a foto. */
 export const COVER_BRIEF_PT =
