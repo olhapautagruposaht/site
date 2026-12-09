@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { BRT_OFFSET_MS, normalizeDailyLimit, type DailyLimit } from './editorial-schedule';
 import { slugify } from './editorial-validator';
 import { ORDEM_FORMATOS } from './editorial-formats';
+import { AI_COVER_CREDIT } from './cover-direction';
 
 export type AutopilotSlot = {
   id: string;
@@ -109,7 +110,11 @@ export function dueSlots(config: AutopilotConfig, runs: AutopilotRun[], now = ne
     const start = toMinutes(slot.time);
     if (minutes < start || minutes > start + 300) return false;
     const mine = runs.filter((r) => r.run_date === dateKey && r.slot_id === slot.id);
-    if (mine.some((r) => ['ok', 'draft', 'skipped'].includes(r.status))) return false;
+    if (mine.some((r) => ['ok', 'skipped'].includes(r.status))) return false;
+    // Pauta travada na revisão vira rascunho; no modo agendar, o horário tenta mais uma vez com outro tema
+    // (a descoberta já evita o assunto do rascunho). No máximo 2 rascunhos por horário.
+    const drafts = mine.filter((r) => r.status === 'draft').length;
+    if (drafts >= 2 || (drafts && config.mode === 'draft')) return false;
     if (mine.some((r) => r.status === 'running')) return false;
     const errors = mine.filter((r) => r.status === 'error');
     if (errors.length >= 2) return false;
@@ -192,7 +197,7 @@ export async function advanceRun(
     });
     if (img.ok) {
       draft.imagem_url = img.data.url;
-      draft.imagem_credito = 'Ilustração gerada por IA · OlhaPauta';
+      draft.imagem_credito = AI_COVER_CREDIT;
       if (typeof img.data.alt === 'string' && img.data.alt) draft.imagem_alt = img.data.alt; // descreve a cena real da capa
       if (!img.data.discoverReady) blockers.push(`Capa fora do padrão 16:9 com 1200 px (${img.data.width}×${img.data.height}).`);
     } else {

@@ -85,7 +85,12 @@ export default {
       jobs.push(call(env, ctx, '/api/cron/publish-ping'));
     }
     // Desempenho no Google Search Console e no Bing: 1x por dia, 06:20 BRT (antes do primeiro horário do piloto).
-    if (d.getUTCHours() === 9 && m === 20) jobs.push(call(env, ctx, '/api/cron/search-performance'));
+    const h = d.getUTCHours();
+    if (h === 9 && m === 20) jobs.push(call(env, ctx, '/api/cron/search-performance'));
+    // Troca das capas antigas: a cada 20 min entre 21h e 4h BRT, logo após a cota diária de imagens renovar.
+    if (h < 7 && m % 20 === 0) jobs.push(call(env, ctx, '/api/cron/covers'));
+    // Resumo diário no Telegram às 23h30 BRT.
+    if (h === 2 && m === 30) jobs.push(call(env, ctx, '/api/cron/daily-report'));
     ctx.waitUntil(Promise.all(jobs));
   },
 };

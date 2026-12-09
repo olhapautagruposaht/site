@@ -10,6 +10,9 @@
  * pessoas reais identificáveis (celebridades, executivos) e telas falsas de produtos reais.
  */
 
+/** Crédito das capas da geração atual (diretor de arte + modelo fotorrealista). Capas com outro crédito são antigas. */
+export const AI_COVER_CREDIT = 'Foto gerada por IA · OlhaPauta';
+
 type Trilha = 'ia' | 'tecnologia' | 'seguranca' | 'negocios' | 'guias' | string;
 
 const SCENES: Record<string, string> = {

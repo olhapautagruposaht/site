@@ -5,6 +5,7 @@ import { storeImage } from '../../../lib/image-variants';
 import { detectImageMimeFromMagicBytes } from '../../../lib/security';
 import { slugify } from '../../../lib/editorial-validator';
 import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
+import { AI_COVER_CREDIT } from '../../../lib/cover-direction';
 import { performanceInsights, titleBrief } from '../../../lib/search-performance';
 
 /**
@@ -77,7 +78,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       if (stored.error) throw new Error(`Falha ao salvar a capa: ${stored.error}`);
       if (stored.webp) {
         update.imagem_url = client.storage.from('pautas-images').getPublicUrl(stored.path).data.publicUrl;
-        update.imagem_credito = 'Ilustração gerada por IA · OlhaPauta';
+        update.imagem_credito = AI_COVER_CREDIT;
         if (directed?.alt) update.imagem_alt = directed.alt;
         report.capa = { url: update.imagem_url, cena: directed?.cena, enquadramento: directed?.enquadramento, modelo: generated.providerUsed };
       } else {

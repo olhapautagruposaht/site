@@ -1,0 +1,70 @@
+import type { APIRoute } from 'astro';
+import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
+import { getRuntimeEnv } from '../../../lib/env';
+import { AI_COVER_CREDIT } from '../../../lib/cover-direction';
+
+/**
+ * Resumo diário no Telegram (23h30 de Brasília), para acompanhar o OlhaPauta sem abrir o site:
+ * pautas publicadas hoje, agendadas para amanhã, rascunhos e falhas do piloto, desempenho no Google
+ * e novos assinantes. Só envia com TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID configurados no Worker.
+ */
+const respond = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } });
+
+const brtDayBounds = (offsetDays = 0) => {
+  const now = new Date(Date.now() - 3 * 3600_000);
+  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offsetDays, 3, 0);
+  return { start: new Date(start).toISOString(), end: new Date(start + 86_400_000).toISOString(), key: new Date(start).toISOString().slice(0, 10) };
+};
+
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+  const auth = await isAdminAuthenticated(request, cookies, locals);
+  if (!auth.ok) return respond({ ok: false, error: auth.error }, 401);
+  const { client, error } = getServiceSupabase(locals);
+  if (!client) return respond({ ok: false, error }, 500);
+
+  const today = brtDayBounds(0);
+  const tomorrow = brtDayBounds(1);
+  const [published, scheduled, runs, perf, subs, oldCovers] = await Promise.all([
+    client.from('pautas').select('titulo, slug').eq('status', 'published').gte('published_at', today.start).lt('published_at', today.end).lte('published_at', new Date().toISOString()),
+    client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').gte('published_at', tomorrow.start).lt('published_at', tomorrow.end),
+    client.from('autopilot_runs').select('status, message').eq('run_date', today.key),
+    client.from('search_performance').select('source, path, clicks, impressions').like('path', '/pauta/%').order('clicks', { ascending: false }).limit(200),
+    client.from('newsletter_subscribers').select('id', { count: 'exact', head: true }).gte('created_at', today.start),
+    client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').neq('imagem_credito', AI_COVER_CREDIT),
+  ]);
+
+  const count = (status: string) => (runs.data ?? []).filter((r) => r.status === status).length;
+  const rows = perf.data ?? [];
+  const sum = (source: string, field: 'clicks' | 'impressions') => rows.filter((r) => r.source === source).reduce((a, r) => a + r[field], 0);
+  const bySlug = new Map<string, number>();
+  for (const r of rows) bySlug.set(r.path, (bySlug.get(r.path) ?? 0) + r.clicks);
+  const top = [...bySlug.entries()].filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const errors = (runs.data ?? []).filter((r) => r.status === 'error').map((r) => r.message).filter(Boolean).slice(0, 2);
+
+  const lines = [
+    `📰 OlhaPauta, resumo de ${today.key.split('-').reverse().join('/')}`,
+    '',
+    `Publicadas hoje: ${published.data?.length ?? 0}`,
+    `Agendadas para amanhã: ${scheduled.count ?? 0}`,
+    `Piloto: ${count('ok')} agendadas, ${count('draft')} rascunhos, ${count('error')} falhas, ${count('skipped')} puladas`,
+    ...(errors.length ? [`Falhas: ${errors.join(' | ').slice(0, 300)}`] : []),
+    '',
+    `Google (28 dias): Discover ${sum('google_discover', 'clicks')} cliques / ${sum('google_discover', 'impressions')} impressões · Busca ${sum('google_web', 'clicks')} / ${sum('google_web', 'impressions')} · News ${sum('google_news', 'clicks')}`,
+    ...(top.length ? ['Mais clicadas:', ...top.map(([path, c]) => `• ${c} cliques · olhapauta.com.br${path}`)] : []),
+    '',
+    `Novos assinantes hoje: ${subs.count ?? 0}`,
+    ...((oldCovers.count ?? 0) > 0 ? [`Capas antigas na fila de troca: ${oldCovers.count}`] : []),
+  ];
+  const text = lines.join('\n');
+
+  const token = getRuntimeEnv(locals, 'TELEGRAM_BOT_TOKEN');
+  const chatId = getRuntimeEnv(locals, 'TELEGRAM_CHAT_ID');
+  if (!token || !chatId) return respond({ ok: true, enviado: false, motivo: 'Telegram não configurado', text });
+  const sent = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+  });
+  return respond({ ok: sent.ok, enviado: sent.ok, text });
+};
