@@ -64,27 +64,27 @@ export const TRILHAS: { slug: TrilhaSlug; nome: string; descricao: string }[] = 
   {
     slug: 'ia',
     nome: 'IA',
-    descricao: 'Modelos, agentes autônomos, ferramentas práticas e os avanços que moldam a inteligência artificial.',
+    descricao: 'Modelos, agentes e ferramentas de IA: o que lançou, quanto custa e o que já funciona no Brasil.',
   },
   {
     slug: 'tecnologia',
     nome: 'Tecnologia',
-    descricao: 'Big techs, hardware, dispositivos, sistemas e lançamentos que impactam o cotidiano.',
+    descricao: 'A IA dentro do celular, dos apps, da busca e dos sistemas que você usa todo dia.',
   },
   {
     slug: 'seguranca',
     nome: 'Segurança',
-    descricao: 'Cibersegurança, privacidade, proteção contra golpes com IA, deepfakes e dados.',
+    descricao: 'Golpes com IA, deepfakes, voz clonada, privacidade e proteção dos seus dados.',
   },
   {
     slug: 'negocios',
     nome: 'Negócios',
-    descricao: 'IA aplicada a empresas, SaaS, mercado de tecnologia, carreira e retorno real.',
+    descricao: 'IA nas empresas, no emprego e na carreira: custo, retorno real e regulação.',
   },
   {
     slug: 'guias',
     nome: 'Guias',
-    descricao: 'Comparativos profundos, testes reais e tutoriais práticos para aplicar hoje.',
+    descricao: 'Como usar ferramentas de IA, IAs grátis, comparativos com preço em reais e tutoriais testados.',
   },
 ];
 

@@ -193,8 +193,10 @@ export function reviewDraft(
     const headline = normalize(draft.titulo ?? '');
     const headlineProofs = evidence.filter((item) => item.confirmed && loose(headline).includes(loose(item.afirmacao)));
     if (!headlineProofs.length) blockers.push('A promessa do título ficou sem um trecho de fonte verificável.');
-    const numbers = headline.match(/\d+(?:[.,]\d+)?/g) ?? [];
-    const supportedNumbers = new Set(headlineProofs.flatMap((item) => item.trecho.match(/\d+(?:[.,]\d+)?/g) ?? []));
+    // Compara números sem depender do formato (1.271 = 1,271; 57,8 = 57.8), em qualquer trecho de fonte confirmado.
+    const digits = (text: string) => (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/[.,]/g, ''));
+    const numbers = digits(headline);
+    const supportedNumbers = new Set(evidence.filter((item) => item.confirmed).flatMap((item) => digits(item.trecho)));
     if (numbers.some((number) => !supportedNumbers.has(number))) {
       blockers.push('Pelo menos um número do título não aparece nos trechos usados para sustentá-lo.');
     }
@@ -226,6 +228,29 @@ export function reviewDraft(
  * transforma o nome do veículo (ex.: "CaveiraTech") em link quando ele aparece no texto; senão acrescenta
  * uma atribuição curta ao primeiro parágrafo do corpo.
  */
+/**
+ * Remove links externos que não apontam para uma fonte consultada (ex.: [TechCrunch](https://techcrunch.com) para a home),
+ * mantendo o texto âncora. Em seguida ensureSourceLink garante ao menos um link válido.
+ */
+export function stripUnknownLinks<T extends { conteudo: DraftSection[] }>(draft: T, sources: SourceEvidence[]): T {
+  if (!sources.length) return draft;
+  const allowed = new Set(sources.map((source) => editorialHref(source.url)).filter(Boolean));
+  const clean = (text: string) => text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, anchor: string, href: string) => {
+    if (href.startsWith('/')) return match;
+    return allowed.has(editorialHref(href)) ? match : anchor;
+  });
+  const sections = structuredClone(draft.conteudo ?? []) as DraftSection[];
+  for (const section of sections) {
+    if (section.paragraphs) section.paragraphs = section.paragraphs.map(clean);
+    if (section.bullets) section.bullets = section.bullets.map(clean);
+    if (section.callout) section.callout = { ...section.callout, text: clean(section.callout.text) };
+    for (const subsection of (section.subsections as { paragraphs: string[] }[] | undefined) ?? []) {
+      subsection.paragraphs = subsection.paragraphs.map(clean);
+    }
+  }
+  return { ...draft, conteudo: sections };
+}
+
 export function ensureSourceLink<T extends { conteudo: DraftSection[] }>(draft: T, sources: SourceEvidence[]): T {
   if (!sources.length) return draft;
   const sections = draft.conteudo ?? [];

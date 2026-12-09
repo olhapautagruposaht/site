@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { mentionsAI } from '../../../lib/editorial-line';
 import { discoveryBrief, performanceInsights } from '../../../lib/search-performance';
 import {
   NOINDEX_HEADERS,
@@ -62,8 +63,10 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     // Sinais do watchdog das últimas 24h (a tabela pode ainda não existir: segue sem eles)
     let signals: Awaited<ReturnType<typeof topSignals>> = [];
     try {
-      signals = await topSignals(client, 24, 15);
+      signals = await topSignals(client, 24, 60);
       if (trilha !== 'all') signals = signals.filter((sig) => sig.trilha === trilha);
+      // Linha editorial: só sinais com IA no centro chegam ao editor.
+      signals = signals.filter((sig) => mentionsAI(sig.title)).slice(0, 15);
     } catch {
       signals = [];
     }

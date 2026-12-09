@@ -4,10 +4,11 @@ import { parseHTML } from 'linkedom';
 import * as v from 'valibot';
 import { autoLinkInternal } from './auto-links';
 import { COVER_BRIEF_PT, coverPrompt } from './cover-direction';
-import { draftSchema, ensureOpening, ensureSourceLink, findSimilarTitle, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
+import { draftSchema, ensureOpening, ensureSourceLink, stripUnknownLinks, findSimilarTitle, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
 import type { PautaPayload } from './editorial-validator';
 import { FORMATOS, type FormatoEditorial } from './editorial-formats';
-import { titleProblems } from './editorial-style';
+import { checkEditorialStyle, ticsIn, titleProblems } from './editorial-style';
+import { AI_QUERIES, EDITORIAL_LINE, mentionsAI } from './editorial-line';
 import type { TrilhaSlug } from '../data/pautas';
 import {
   assertSafeExternalUrl,
@@ -56,7 +57,8 @@ const PROVIDER_ENDPOINTS: Record<Exclude<AiProvider, 'custom' | 'anthropic'>, st
   opencode_go: 'https://opencode.ai/zen/go/v1/chat/completions',
 };
 
-const SYSTEM_PROMPT = `Você é o editor-chefe do OlhaPauta (olhapauta.com.br), publicação editorial brasileira de alto padrão sobre Inteligência Artificial, Tecnologia, Segurança, Negócios e Guias práticos.
+const SYSTEM_PROMPT = `Você é o editor-chefe do OlhaPauta (olhapauta.com.br), publicação editorial brasileira de alto padrão sobre inteligência artificial: IA em si e a IA na tecnologia, na segurança, nos negócios e em guias práticos.
+${EDITORIAL_LINE}
 
 REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
 1. Idioma: Português do Brasil (pt-BR), tom humano, direto, analítico e jornalístico.
@@ -633,34 +635,13 @@ export async function discoverTrendingTopics(
   const today = new Date().toISOString().slice(0, 10);
   const trilhaHint =
     trilhaFilter === 'all'
-      ? 'Misture as 5 editorias oficiais: ia, tecnologia, seguranca, negocios e guias.'
-      : `Foque exclusivamente na editoria "${trilhaFilter}".`;
+      ? 'Misture as 5 editorias oficiais (ia, tecnologia, seguranca, negocios e guias), sempre pelo ângulo da IA.'
+      : `Foque exclusivamente na editoria "${trilhaFilter}", pelo ângulo da IA.`;
 
   let tavilyContext = '';
   let tavilyUrls: string[] = [];
   let webSearchUsed = 'none';
-  const QUERIES: Record<TrilhaSlug, string[]> = {
-    ia: [
-      'lançamento novo modelo de IA ChatGPT Gemini Claude Grok anúncio esta semana',
-      'OpenAI Google Anthropic Meta novidade produto recurso IA anunciado',
-    ],
-    tecnologia: [
-      'Apple Google Samsung Microsoft anuncia novo recurso celular sistema atualização Brasil',
-      'lançamento smartphone chip hardware novidade tecnologia esta semana',
-    ],
-    seguranca: [
-      'golpe vazamento de dados falha de segurança alerta Brasil Polícia Federal ANPD Procon esta semana',
-      'ataque hacker vulnerabilidade WhatsApp Pix banco golpe com inteligência artificial alerta',
-    ],
-    negocios: [
-      'empresas adotam inteligência artificial mercado SaaS startups investimento Brasil esta semana',
-      'pesquisa Sebrae Fiesp mercado de trabalho IA automação empresas Brasil',
-    ],
-    guias: [
-      'tutorial como usar nova ferramenta de IA grátis recurso novo lançado',
-      'comparativo ferramentas de IA planos preços limites gratuito',
-    ],
-  };
+  const QUERIES: Record<TrilhaSlug, string[]> = AI_QUERIES;
   if (settings.search_api_key && settings.ai_provider !== 'gemini') {
     // Buscas de notícias dos últimos 3 dias, específicas por editoria (sem repetir o mesmo tema todo dia)
     const slugs: TrilhaSlug[] = trilhaFilter === 'all' ? ['ia', 'tecnologia', 'seguranca', 'negocios', 'guias'] : [trilhaFilter];
@@ -688,11 +669,13 @@ export async function discoverTrendingTopics(
 
   const prompt = `Data de hoje: ${today}.
 Você é o editor de crescimento e Google Discover do OlhaPauta (olhapauta.com.br). Pesquise o que está EM ALTA HOJE com relevância documentável para leitores brasileiros. Priorize, na primeira posição, a oportunidade com fonte primária acessível e a consequência mais clara.
+${EDITORIAL_LINE}
 ${trilhaHint}
 ${signalBrief ? `\nEM ALTA AGORA NO BRASIL (watchdog do OlhaPauta, ordenado por nota; priorize estes quando tiverem aderência):\n${signalBrief}\n` : ''}
 ${tavilyContext ? `\nNOTÍCIAS E TENDÊNCIAS DE HOJE:\n${tavilyContext}\n` : ''}
 ${performanceBrief ? `\n${performanceBrief}\n` : ''}${archiveBrief ? `\nPAUTAS JÁ PUBLICADAS OU EM PRODUÇÃO (NÃO repita o assunto, nem com outro título ou outro ângulo; só retome um tema se houver FATO NOVO posterior e diga qual):\n${archiveBrief}\n` : ''}
 REGRAS PARA AS PAUTAS:
+- TODA sugestão precisa ter a inteligência artificial no centro, nomeada no título ou no ângulo (a ferramenta, o modelo, o golpe com IA, a empresa de IA, a regra sobre IA). Notícia boa sem IA no centro fica de fora.
 - Cada sugestão precisa nascer de uma notícia ou fato recente (últimos 3 dias) presente nos resultados acima, com fonte pertinente. Sem fato novo e fonte, não sugira.
 - Números, percentuais, preços e prazos no título SÓ podem aparecer se constarem literalmente em uma das fontes. Na dúvida, escreva sem número.
 - Pense no leitor: o que mudou, quem é afetado no Brasil e o que ele faz hoje. Prefira consequência prática (dinheiro, privacidade, rotina, trabalho) a anúncio genérico de empresa.
@@ -816,6 +799,10 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
     if (trilhaFilter !== 'all' && suggestion.trilha !== trilhaFilter) continue;
     if (/[—–]/.test(`${suggestion.titulo} ${suggestion.angulo} ${suggestion.motivo}`)) {
       skipped.push({ titulo: suggestion.titulo, motivo: 'texto com travessão' });
+      continue;
+    }
+    if (!mentionsAI(`${suggestion.titulo} ${suggestion.angulo}`)) {
+      skipped.push({ titulo: suggestion.titulo, motivo: 'fora da linha editorial: a IA não está no centro' });
       continue;
     }
     const duplicate = findSimilarTopic(suggestion.titulo, archive, suggestion.angulo);
@@ -991,7 +978,7 @@ FICHA: ${brief}`;
   }
 
   let draft = {
-    ...ensureSourceLink(ensureOpening(parsed.output), sources),
+    ...ensureSourceLink(stripUnknownLinks(ensureOpening(parsed.output), sources), sources),
     trilha: input.trilha,
     source_urls: sources.map((source) => source.url),
     video_url: detectedVideoUrl,
@@ -1025,7 +1012,9 @@ RASCUNHO: ${JSON.stringify(candidate)}`,
 
   let review = await audit(draft);
   let revised = false;
-  let titleChoice: { anterior?: string; escolhido?: string; opcoes?: string[]; motivo?: string } = {};
+  let titleChoice: {
+    anterior?: string; escolhido?: string; opcoes?: string[]; motivo?: string; editor?: string; reprovadas?: string[]; resultado?: string;
+  } = {};
   // Reescreve (até 2 rodadas) quando a revisão bloqueou, quando o estilo pede correção relevante,
   // ou, na primeira rodada, quando há qualquer correção de estilo. Uma rodada só é aceita se melhorar o texto.
   const needsRound = (r: typeof review, round: number) =>
@@ -1038,7 +1027,7 @@ PENDÊNCIAS: ${JSON.stringify([...review.blockers, ...review.prioridades, ...rev
 RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
       const corrected = v.safeParse(draftSchema, parseAiJson<unknown>(revision));
       if (!corrected.success) break;
-      const candidate = { ...draft, ...ensureSourceLink(ensureOpening(corrected.output), sources) };
+      const candidate = { ...draft, ...ensureSourceLink(stripUnknownLinks(ensureOpening(corrected.output), sources), sources) };
       const nextReview = await audit(candidate);
       if (nextReview.blockers.length <= review.blockers.length && nextReview.evidence.some((item) => item.confirmed) &&
           (nextReview.blockers.length < review.blockers.length || nextReview.prioridades.length < review.prioridades.length ||
@@ -1077,19 +1066,90 @@ Retorne JSON {"opcoes": [5 títulos], "escolhido": índice 0-4 do melhor, ou -1 
       // Ordem de tentativa: o escolhido primeiro, depois os demais (se o escolhido falhar nas checagens).
       const ordered = pick >= 0 && options[pick] ? [options[pick], ...options.filter((_, i) => i !== pick)] : [];
       const archive = existing.map((p) => ({ titulo: p.titulo, id: p.slug }));
-      const valid = ordered.find((t) => t !== draft.titulo && !titleProblems(t, bodyText).length && !findSimilarTitle(t, archive));
-      if (valid) {
+      const checks = options.map((t) => {
+        const problems = titleProblems(t, bodyText);
+        if (findSimilarTitle(t, archive)) problems.push('parecido com pauta publicada');
+        return { titulo: t, problemas: problems };
+      });
+      titleChoice = {
+        anterior: draft.titulo, opcoes: options, motivo: result?.motivo ?? '',
+        editor: pick >= 0 ? options[pick] : 'manter o atual',
+        reprovadas: checks.filter((c) => c.problemas.length).map((c) => `${c.titulo} (${c.problemas.join(', ')})`),
+      };
+      const valid = pick < 0 ? undefined : ordered.find((t) => t !== draft.titulo && !checks.find((c) => c.titulo === t)?.problemas.length);
+      if (!valid) {
+        titleChoice.resultado = pick < 0 ? 'o editor preferiu o título atual' : 'nenhuma opção passou nas checagens; ficou o título atual';
+      } else {
         const candidate = { ...draft, titulo: valid };
         const titleReview = await audit(candidate);
         if (titleReview.blockers.length <= review.blockers.length && titleReview.evidence.some((item) => item.confirmed)) {
-          titleChoice = { anterior: draft.titulo, escolhido: valid, opcoes: options, motivo: result?.motivo ?? '' };
+          titleChoice = { ...titleChoice, escolhido: valid, resultado: 'título trocado' };
           draft = candidate;
           review = titleReview;
+        } else {
+          titleChoice.resultado = `a revisão de fatos recusou "${valid}"; ficou o título atual`;
         }
       }
     } catch (e) {
+      titleChoice.resultado = `etapa de títulos falhou: ${(e as Error).message}`;
       console.error('[titulo] etapa de títulos falhou:', (e as Error).message);
     }
+  }
+
+  // Polimento final: reescreve só os parágrafos que ainda têm tique de texto automático.
+  // Cada troca só entra se mantiver os mesmos links e números e sair sem tique; fatos não mudam.
+  try {
+    const styleBefore = checkEditorialStyle(draft);
+    const sections = structuredClone(draft.conteudo) as typeof draft.conteudo;
+    const targets: { get: () => string; set: (text: string) => void }[] = [];
+    for (const section of sections) {
+      (section.paragraphs ?? []).forEach((text, i) => {
+        if (ticsIn(text).length) targets.push({ get: () => section.paragraphs![i], set: (t) => { section.paragraphs![i] = t; } });
+      });
+      for (const subsection of section.subsections ?? []) {
+        subsection.paragraphs.forEach((text, i) => {
+          if (ticsIn(text).length) targets.push({ get: () => subsection.paragraphs[i], set: (t) => { subsection.paragraphs[i] = t; } });
+        });
+      }
+    }
+    if (targets.length && targets.length <= 15) {
+      const originals = targets.map((t) => t.get());
+      const result = await callProviderJson<{ paragrafos?: string[] }>(
+        settings,
+        `Reescreva cada parágrafo abaixo removendo as expressões indicadas e dizendo a coisa concreta no lugar (quem, quanto, quando, o que fazer).
+Não mude fatos, números, nomes, datas nem links Markdown [texto](url): mantenha todos exatamente como estão. Não acrescente informação nova. Mantenha o tamanho parecido. Sem travessão.
+PARÁGRAFOS: ${JSON.stringify(originals.map((text) => ({ texto: text, remover: ticsIn(text) })))}
+Retorne JSON {"paragrafos": [os parágrafos reescritos, na mesma ordem]}.`,
+        3000,
+        60000,
+        'Você é o copidesque do OlhaPauta: corta vícios de texto automático sem mexer na apuração. Retorne apenas JSON.'
+      );
+      const links = (text: string) => [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]).sort().join('|');
+      const nums = (text: string) => (text.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join('|');
+      let changed = 0;
+      (result?.paragrafos ?? []).forEach((text, i) => {
+        const before = originals[i];
+        if (typeof text !== 'string' || !before) return;
+        const next = text.trim();
+        const ratio = next.length / before.length;
+        if (links(next) === links(before) && nums(next) === nums(before) && !ticsIn(next).length && !/[—–]/.test(next) && ratio > 0.6 && ratio < 1.4) {
+          targets[i].set(next);
+          changed++;
+        }
+      });
+      if (changed) {
+        draft = { ...draft, conteudo: sections };
+        const styleAfter = checkEditorialStyle(draft);
+        review = {
+          ...review,
+          blockers: [...review.blockers.filter((b) => !styleBefore.blockers.includes(b)), ...styleAfter.blockers],
+          estilo: styleAfter.fixes,
+          estiloReescrever: styleAfter.needsRewrite,
+        };
+      }
+    }
+  } catch (e) {
+    console.error('[estilo] polimento final falhou:', (e as Error).message);
   }
 
   // Linkagem interna automática: toda pauta gerada sai com pelo menos 2 links para pautas públicas do acervo.

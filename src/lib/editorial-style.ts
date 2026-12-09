@@ -146,3 +146,8 @@ export function titleProblems(title: string, bodyText: string): string[] {
   if (numbers.some((n) => !body.includes(n))) problems.push('número que não está no texto');
   return problems;
 }
+
+/** Rótulos dos tiques encontrados num trecho (sem estado entre chamadas). */
+export function ticsIn(text: string): string[] {
+  return AI_TICS.filter((rule) => new RegExp(rule.pattern.source, 'iu').test(text)).map((rule) => rule.label);
+}

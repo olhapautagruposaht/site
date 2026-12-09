@@ -37,7 +37,7 @@ export const GET: APIRoute = async () => {
   <channel>
     <title>OlhaPauta</title>
     <link>https://olhapauta.com.br</link>
-    <description>Publicação editorial sobre Inteligência Artificial, Tecnologia, Segurança, Negócios e Guias práticos.</description>
+    <description>Inteligência artificial para quem usa, trabalha e decide no Brasil: ferramentas, golpes com IA, IA nos negócios e guias práticos.</description>
     <language>pt-BR</language>
     <atom:link href="https://olhapauta.com.br/rss.xml" rel="self" type="application/rss+xml" />
 ${items}

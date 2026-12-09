@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { mentionsAI } from './editorial-line';
 import { findSimilarTopic } from './editorial-review';
 
 /**
@@ -95,7 +96,9 @@ export function classify(text: string): { trilha: string | null; relevance: numb
       bestHits = hits;
     }
   }
-  return { trilha: best, relevance: Math.min(1, total * 0.34) };
+  // Linha editorial: IA é o eixo do OlhaPauta, então sinais com IA no centro sobem no ranking do radar.
+  const aiBoost = mentionsAI(text) ? 0.34 : 0;
+  return { trilha: best ?? (aiBoost ? 'ia' : null), relevance: Math.min(1, total * 0.34 + aiBoost) };
 }
 
 // ---------- Fontes ----------
