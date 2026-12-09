@@ -33,6 +33,9 @@ if (!auth.ok) return Astro.redirect('/admin/login');
         </label>
         <label class="text-xs font-semibold text-black/60">Pautas por dia no ar
           <select id="ap-limit" class="mt-1 w-full rounded-xl border border-black/15 bg-[#F5F5F7] px-3 py-2 text-sm font-normal">
+            <option value="6">6 (07h30, 10h00, 12h30, 15h30, 18h30, 20h30)</option>
+            <option value="5">5 (07h30, 10h00, 12h30, 15h30, 18h30)</option>
+            <option value="4">4 (08h00, 11h00, 15h00, 18h30)</option>
             <option value="3">3 (08h00, 12h30, 18h30)</option>
             <option value="2">2 (08h00, 18h30)</option>
           </select>

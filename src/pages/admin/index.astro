@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getServiceSupabase, isAdminAuthenticated } from '../../lib/admin-auth';
+import { loadConfig } from '../../lib/autopilot';
 import {
   formatBrtDateTime,
   getEditorialRhythmMetrics,
@@ -30,7 +31,8 @@ if (client) {
 }
 
 const now = new Date();
-const rhythm = getEditorialRhythmMetrics(pautas, now);
+const dailyLimit = client ? (await loadConfig(client)).daily_limit : 3;
+const rhythm = getEditorialRhythmMetrics(pautas, now, dailyLimit);
 
 const statusLabels: Record<string, { label: string; cls: string }> = {
   published: { label: 'Publicada', cls: 'bg-emerald-100 text-emerald-800' },
@@ -73,13 +75,13 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
       <div class="flex items-center justify-between gap-2">
         <span class="text-[11px] font-bold uppercase tracking-wider text-black/45">Ritmo Hoje (Meta)</span>
         <span id="rhythm-badge" class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-          {rhythm.publishedToday} / 3 hoje
+          {rhythm.publishedToday} / {rhythm.dailyLimit} hoje
         </span>
       </div>
       <p id="rhythm-summary" class="mt-2 text-sm font-semibold text-[#1D1D1F]">
-        {rhythm.publishedToday >= 3
+        {rhythm.publishedToday >= rhythm.dailyLimit
           ? 'Meta diária batida. Agende as próximas para o próximo horário nobre.'
-          : `Faltam ${3 - rhythm.publishedToday} pauta(s) para fechar o ritmo ideal de hoje.`}
+          : `Faltam ${rhythm.dailyLimit - rhythm.publishedToday} pauta(s) para fechar o ritmo ideal de hoje.`}
       </p>
       <p class="mt-1 text-xs text-black/55">
         Últimos 7 dias: <strong>{rhythm.publishedLast7Days}</strong> publicadas · Consistência vence volume.
@@ -319,7 +321,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
           const res = await fetch('/api/admin/publish-drafts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode, daily_limit: caution ? 2 : 3 }),
+            body: JSON.stringify({ mode, daily_limit: caution ? 2 : undefined }),
           });
           const d = await res.json();
           if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);

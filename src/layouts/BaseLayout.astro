@@ -16,6 +16,8 @@ interface Props {
   articleSection?: string;
   jsonLd?: Record<string, unknown>;
   showReadingBar?: boolean;
+  /** Ativa o snippet Google News (Subscribe with Google) — só nas páginas de pauta. */
+  googleNewsSwg?: boolean;
   /** Imagem LCP para preload (hero da home / capa da pauta). */
   preloadImage?: { src: string; srcset?: string; sizes?: string };
 }
@@ -31,6 +33,7 @@ const {
   articleSection,
   jsonLd,
   showReadingBar = false,
+  googleNewsSwg = false,
   preloadImage,
 } = Astro.props;
 
@@ -94,6 +97,22 @@ const searchIndex = allPublishedPautas.map((p) => ({
 
     {jsonLd && (
       <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    )}
+
+    {googleNewsSwg && (
+      <>
+        <script async type="application/javascript" src="https://news.google.com/swg/js/v1/swg-basic.js" />
+        <script is:inline>
+          (self.SWG_BASIC = self.SWG_BASIC || []).push((basicSubscriptions) => {
+            basicSubscriptions.init({
+              type: "NewsArticle",
+              isPartOfType: ["Product"],
+              isPartOfProductId: "CAows-OhDA:openaccess",
+              clientOptions: { theme: "light", lang: "pt-BR" },
+            });
+          });
+        </script>
+      </>
     )}
 
     <!-- Anti-flicker theme initialization (default: crisp Apple Light) -->

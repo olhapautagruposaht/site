@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BRT_OFFSET_MS } from './editorial-schedule';
+import { BRT_OFFSET_MS, normalizeDailyLimit, type DailyLimit } from './editorial-schedule';
 import { slugify } from './editorial-validator';
 
 export type AutopilotSlot = {
@@ -14,7 +14,7 @@ export type AutopilotSlot = {
 export type AutopilotConfig = {
   enabled: boolean;
   mode: 'schedule' | 'draft';
-  daily_limit: 2 | 3;
+  daily_limit: DailyLimit;
   max_queue: number;
   slots: AutopilotSlot[];
 };
@@ -78,7 +78,7 @@ export function normalizeConfig(raw: unknown): AutopilotConfig {
   return {
     enabled: Boolean(o.enabled),
     mode: o.mode === 'draft' ? 'draft' : 'schedule',
-    daily_limit: Number(o.daily_limit) === 2 ? 2 : 3,
+    daily_limit: normalizeDailyLimit(o.daily_limit),
     max_queue: Math.max(1, Math.min(20, Math.round(Number(o.max_queue) || 6))),
     slots: slots.length ? slots : DEFAULT_AUTOPILOT.slots,
   };

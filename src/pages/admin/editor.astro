@@ -3,6 +3,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getServiceSupabase, isAdminAuthenticated } from '../../lib/admin-auth';
 import { TRILHAS } from '../../data/pautas';
 import { getEditorialRhythmMetrics } from '../../lib/editorial-schedule';
+import { loadConfig } from '../../lib/autopilot';
 
 const auth = await isAdminAuthenticated(Astro.request, Astro.cookies, Astro.locals);
 if (!auth.ok) {
@@ -36,11 +37,12 @@ if (client) {
     .select('status, published_at')
     .eq('status', 'published')
     .order('published_at', { ascending: false })
-    .limit(60);
+    .limit(150);
   if (sched) allScheduleRows = sched;
 }
 
-const rhythm = getEditorialRhythmMetrics(allScheduleRows);
+const dailyLimit = client ? (await loadConfig(client)).daily_limit : 3;
+const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit);
 ---
 
 <AdminLayout title={editId ? 'Editar Pauta' : 'Nova Pauta'} activeNav="editor">
@@ -512,7 +514,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
         <div class="mt-4 rounded-2xl bg-[#F5F5F7] p-3 text-[11px] text-black/65">
           <p class="font-bold text-[#1D1D1F]">Toque humano (2 min):</p>
           <p class="mt-0.5 leading-relaxed">
-            Revise título, 1º parágrafo e confirme a capa 16:9. Hoje: <strong id="editor-rhythm-count">{rhythm.publishedToday}/3</strong> publicadas.
+            Revise título, 1º parágrafo e confirme a capa 16:9. Hoje: <strong id="editor-rhythm-count">{rhythm.publishedToday}/{rhythm.dailyLimit}</strong> publicadas.
           </p>
         </div>
       </div>
@@ -2146,7 +2148,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows);
     };
 
     const getActivePrimeSlot = () => (isCautionMode() ? rhythm.nextSlotCaution : rhythm.nextSlotNormal);
-    const getDailyLimit = () => (isCautionMode() ? 2 : 3);
+    const getDailyLimit = () => (isCautionMode() ? 2 : rhythm.dailyLimit || 3);
 
     const refreshScheduleButtonUi = () => {
       const slot = getActivePrimeSlot();

@@ -18,6 +18,8 @@ import {
   getEditorialRhythmMetrics,
 } from '../../../lib/editorial-schedule';
 import { verifyEditorialApproval } from '../../../lib/editorial-approval';
+import { normalizeDailyLimit } from '../../../lib/editorial-schedule';
+import { loadConfig } from '../../../lib/autopilot';
 import { findSimilarTitle } from '../../../lib/editorial-review';
 import { verifyPublicCover } from '../../../lib/cover-quality';
 
@@ -260,7 +262,9 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     }
 
     if (!result && autoSchedule) {
-      const dailyLimit = payload.daily_limit === 2 ? 2 : 3;
+      const dailyLimit = payload.daily_limit == null
+        ? (await loadConfig(client)).daily_limit
+        : normalizeDailyLimit(payload.daily_limit);
       for (let attempt = 0; attempt < 4; attempt++) {
         const archiveQuery = client.from('pautas').select('titulo, id')
           .eq('status', 'published').order('published_at', { ascending: false, nullsFirst: false })
@@ -363,8 +367,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       .select('status, published_at')
       .eq('status', 'published')
       .order('published_at', { ascending: false })
-      .limit(60);
-    const rhythm = getEditorialRhythmMetrics(schedRows || []);
+      .limit(150);
+    const rhythm = getEditorialRhythmMetrics(schedRows || [], new Date(), (await loadConfig(client)).daily_limit);
 
     return new Response(
       JSON.stringify({

@@ -4,7 +4,7 @@ import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../..
 import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
 
 /**
- * Endpoint chamado pelo cron (GitHub Actions nos horários nobres 08h05, 12h35, 18h35 BRT)
+ * Endpoint chamado pelo Cron Trigger da Cloudflare (src/worker.ts), às :10 e :40 de cada hora,
  * para avisar o IndexNow assim que uma pauta agendada entra no ar automaticamente.
  */
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
@@ -25,7 +25,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   }
 
   const now = new Date();
-  const windowStart = new Date(now.getTime() - 45 * 60 * 1000).toISOString();
+  const windowStart = new Date(now.getTime() - 25 * 60 * 1000).toISOString();
   const nowIso = now.toISOString();
 
   const { data, error: dbErr } = await client

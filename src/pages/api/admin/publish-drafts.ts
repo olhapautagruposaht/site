@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
 import { evaluatePautaQuality, type PautaPayload } from '../../../lib/editorial-validator';
-import { findNextPrimeSlot, formatBrtDateTime } from '../../../lib/editorial-schedule';
+import { findNextPrimeSlot, formatBrtDateTime, normalizeDailyLimit } from '../../../lib/editorial-schedule';
+import { loadConfig } from '../../../lib/autopilot';
 import { verifyPublicCover } from '../../../lib/cover-quality';
 import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
 
@@ -23,7 +24,10 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   try { body = await request.json(); } catch {}
   const mode = body.mode === 'now' ? 'now' : body.mode === 'schedule' ? 'schedule' : null;
   if (!mode) return json({ ok: false, error: 'Modo inválido.' }, 400);
-  const dailyLimit = body.daily_limit === 2 ? 2 : 3;
+  // Sem valor explícito, segue a meta diária configurada no piloto automático.
+  const dailyLimit = body.daily_limit == null
+    ? (await loadConfig(client)).daily_limit
+    : normalizeDailyLimit(body.daily_limit);
 
   let query = client.from('pautas').select('*').eq('status', 'draft').order('created_at', { ascending: true });
   if (Array.isArray(body.ids) && body.ids.length) query = query.in('id', body.ids);

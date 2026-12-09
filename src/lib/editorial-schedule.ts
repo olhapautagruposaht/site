@@ -21,7 +21,38 @@ const PRIME_SLOTS_BY_LIMIT: Record<number, { h: number; m: number; label: string
     { h: 12, m: 30, label: '12h30' },
     { h: 18, m: 30, label: '18h30' },
   ],
+  4: [
+    { h: 8, m: 0, label: '08h00' },
+    { h: 11, m: 0, label: '11h00' },
+    { h: 15, m: 0, label: '15h00' },
+    { h: 18, m: 30, label: '18h30' },
+  ],
+  5: [
+    { h: 7, m: 30, label: '07h30' },
+    { h: 10, m: 0, label: '10h00' },
+    { h: 12, m: 30, label: '12h30' },
+    { h: 15, m: 30, label: '15h30' },
+    { h: 18, m: 30, label: '18h30' },
+  ],
+  6: [
+    { h: 7, m: 30, label: '07h30' },
+    { h: 10, m: 0, label: '10h00' },
+    { h: 12, m: 30, label: '12h30' },
+    { h: 15, m: 30, label: '15h30' },
+    { h: 18, m: 30, label: '18h30' },
+    { h: 20, m: 30, label: '20h30' },
+  ],
 };
+
+/** Máximo de pautas por dia. Os horários acima mantêm 90 min entre si (regra do banco, migration 009). */
+export const MAX_DAILY_LIMIT = 6;
+export type DailyLimit = 2 | 3 | 4 | 5 | 6;
+
+/** Aceita 2 a 6; qualquer outro valor cai no padrão 3. */
+export function normalizeDailyLimit(value: unknown): DailyLimit {
+  const n = Math.round(Number(value));
+  return n >= 2 && n <= MAX_DAILY_LIMIT ? (n as DailyLimit) : 3;
+}
 
 function toBrtParts(date: Date): { year: number; month: number; day: number; dateKey: string } {
   const shifted = new Date(date.getTime() + BRT_OFFSET_MS);
@@ -56,7 +87,7 @@ export function findNextPrimeSlot(
   dailyLimit = 3,
   now = new Date()
 ): PrimeSlot | null {
-  const clampedLimit = Math.max(1, Math.min(3, Math.round(dailyLimit)));
+  const clampedLimit = Math.max(1, Math.min(MAX_DAILY_LIMIT, Math.round(dailyLimit)));
   const slotsForDay = PRIME_SLOTS_BY_LIMIT[clampedLimit] || PRIME_SLOTS_BY_LIMIT[3];
 
   const validDates = existingPublishedIsos
@@ -133,14 +164,18 @@ export interface EditorialRhythmMetrics {
   scheduledToday: number;
   publishedLast7Days: number;
   oldestRecentCheckNeeded: boolean;
+  /** Meta de pautas por dia (a mesma do piloto automático). */
+  dailyLimit: number;
   nextSlotNormal: PrimeSlot;
   nextSlotCaution: PrimeSlot;
 }
 
 export function getEditorialRhythmMetrics(
   pautas: { status?: string; published_at?: string | null }[],
-  now = new Date()
+  now = new Date(),
+  dailyLimit: number = 3
 ): EditorialRhythmMetrics {
+  const limit = normalizeDailyLimit(dailyLimit);
   const todayKey = toBrtParts(now).dateKey;
   const nowMs = now.getTime();
   const sevenDaysAgoMs = nowMs - 7 * 86400000;
@@ -180,7 +215,8 @@ export function getEditorialRhythmMetrics(
     scheduledToday,
     publishedLast7Days,
     oldestRecentCheckNeeded,
-    nextSlotNormal: computeNextPrimeSlot(publishedIsos, 3, now),
-    nextSlotCaution: computeNextPrimeSlot(publishedIsos, 2, now),
+    dailyLimit: limit,
+    nextSlotNormal: computeNextPrimeSlot(publishedIsos, limit, now),
+    nextSlotCaution: computeNextPrimeSlot(publishedIsos, Math.min(2, limit), now),
   };
 }

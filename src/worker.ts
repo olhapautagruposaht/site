@@ -41,12 +41,12 @@ export default {
   fetch: astro.fetch,
   async scheduled(event: { scheduledTime: number }, env: Env, ctx: Ctx) {
     const d = new Date(event.scheduledTime);
-    const h = d.getUTCHours();
     const m = d.getUTCMinutes();
     const jobs: Promise<void>[] = [call(env, ctx, '/api/cron/autopilot')];
     if (m % 30 === 0) jobs.push(call(env, ctx, '/api/cron/trends')); // tendências a cada 30 min
-    // Avisa o IndexNow logo após 08:00, 12:30 e 18:30 (BRT): 11:10, 15:40 e 21:40 UTC
-    if ((h === 11 && m === 10) || (h === 15 && m === 40) || (h === 21 && m === 40)) {
+    // Avisa o IndexNow 10 min depois de cada horário de publicação (que cai em :00 ou :30, de 07:30 a 20:30 BRT).
+    // O endpoint só considera pautas publicadas nos últimos 25 min, então cada pauta é avisada uma única vez.
+    if (m === 10 || m === 40) {
       jobs.push(call(env, ctx, '/api/cron/publish-ping'));
     }
     ctx.waitUntil(Promise.all(jobs));
