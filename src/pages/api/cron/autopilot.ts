@@ -7,6 +7,7 @@ import { getRuntimeEnv } from '../../../lib/env';
 import { POST as discoverRoute } from '../admin/discover';
 import { POST as generateRoute } from '../admin/generate';
 import { POST as imageRoute } from '../admin/generate-image';
+import { POST as stockRoute } from '../admin/search-images';
 import { POST as pautasRoute } from '../admin/pautas';
 
 const BUDGET_MS = 75_000; // só começa outra etapa se a execução ainda estiver abaixo disso
@@ -86,6 +87,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     '/api/admin/discover': discoverRoute,
     '/api/admin/generate': generateRoute,
     '/api/admin/generate-image': imageRoute,
+    '/api/admin/search-images': stockRoute,
     '/api/admin/pautas': pautasRoute,
   }, { cookies, locals });
 

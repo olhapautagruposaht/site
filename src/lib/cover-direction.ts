@@ -57,6 +57,8 @@ Regras:
 - Uma pessoa comum brasileira, não identificável, com idade, gênero e etnia coerentes com a história e variados entre as pautas.
 - Escolha UM enquadramento: close nas mãos e no objeto; por cima do ombro; retrato médio reagindo; detalhe do objeto em primeiro plano com a pessoa desfocada; cena ampla do ambiente. Evite "pessoa olhando o celular" quando a história permitir algo mais específico.
 - Emoção legível: preocupação, surpresa, alívio, foco, desconfiança, satisfação.
+- Varie a luz e a paleta conforme a história, para a home não ficar monótona: manhã clara e fria, escritório bem iluminado, sol de rua, luz azulada de tela à noite, sala de aula com luz difusa. Luz âmbar de fim de tarde só quando a história pedir.
+- Varie as pessoas: jovens, adultos e idosos, homens e mulheres, de diferentes etnias brasileiras; idoso só quando a história for sobre idosos.
 - Proibido: texto, letras, logos, marcas, telas legíveis, pessoas reais ou famosas, robôs, rostos de androide, cérebros brilhantes, circuitos, data centers, hologramas, código flutuando.
 Retorne JSON {"cena": "descrição da cena em inglês, 40 a 70 palavras, concreta e fotográfica", "enquadramento": "nome do enquadramento", "alt": "descrição da foto em português para leitores de tela, uma frase de até 140 caracteres, sem 'imagem de'"}.`;
 
