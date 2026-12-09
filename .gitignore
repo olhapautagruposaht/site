@@ -25,3 +25,4 @@ prints/
 # Chaves de conta de serviço do Google e outras credenciais locais
 olhapauta-*.json
 !package.json
+client_secret*.json

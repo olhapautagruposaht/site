@@ -31,7 +31,7 @@ export function toPath(url: string): string | null {
 
 // ---------- Google (conta de serviço → token OAuth via JWT assinado com WebCrypto) ----------
 
-async function googleAccessToken(saJson: string): Promise<string> {
+export async function googleAccessToken(saJson: string, scope = 'https://www.googleapis.com/auth/webmasters.readonly'): Promise<string> {
   const sa = JSON.parse(saJson) as { client_email: string; private_key: string; token_uri?: string };
   const tokenUri = sa.token_uri ?? 'https://oauth2.googleapis.com/token';
   const b64url = (data: ArrayBuffer | string) => {
@@ -42,7 +42,7 @@ async function googleAccessToken(saJson: string): Promise<string> {
   };
   const now = Math.floor(Date.now() / 1000);
   const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify({
-    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/webmasters.readonly', aud: tokenUri, iat: now, exp: now + 3600,
+    iss: sa.client_email, scope, aud: tokenUri, iat: now, exp: now + 3600,
   }))}`;
   const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);

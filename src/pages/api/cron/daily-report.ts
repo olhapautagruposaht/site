@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
 import { getRuntimeEnv } from '../../../lib/env';
 import { AI_COVER_CREDIT } from '../../../lib/cover-direction';
+import { money, readersToday, revenueToday } from '../../../lib/revenue';
 
 /**
  * Resumo diário no Telegram (23h30 de Brasília), para acompanhar o OlhaPauta sem abrir o site:
@@ -34,6 +35,23 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').neq('imagem_credito', AI_COVER_CREDIT),
   ]);
 
+  // Leitores (Analytics) e receita (AdSense): opcionais; uma falha vira uma linha de aviso, não derruba o resumo.
+  const [readers, revenue] = await Promise.all([
+    readersToday(locals).catch((e: Error) => e),
+    revenueToday(locals).catch((e: Error) => e),
+  ]);
+  const mmss = (s: number) => `${Math.floor(s / 60)}min${String(Math.round(s % 60)).padStart(2, '0')}`;
+  const moneyLines: string[] = [];
+  if (revenue instanceof Error) moneyLines.push(`⚠️ ${revenue.message.slice(0, 160)}`);
+  else if (revenue) moneyLines.push(
+    `💰 AdSense hoje: ${money(revenue.today, revenue.currency)} · RPM ${money(revenue.pageRpm, revenue.currency)} · mês: ${money(revenue.monthToDate, revenue.currency)}`,
+  );
+  if (readers instanceof Error) moneyLines.push(`⚠️ ${readers.message.slice(0, 160)}`);
+  else if (readers) moneyLines.push(
+    `👥 Leitores hoje: ${readers.sessions} visitas · ${readers.pageViews} páginas · ${readers.pagesPerSession.toFixed(2).replace('.', ',')} páginas por visita · ${mmss(readers.avgSessionSeconds)} por visita`,
+    ...readers.topPages.filter((p) => p.views > 0).map((p) => `• ${p.views} views · ${p.path.length > 70 ? `${p.path.slice(0, 70)}…` : p.path}`),
+  );
+
   const count = (status: string) => (runs.data ?? []).filter((r) => r.status === status).length;
   const rows = perf.data ?? [];
   const sum = (source: string, field: 'clicks' | 'impressions') => rows.filter((r) => r.source === source).reduce((a, r) => a + r[field], 0);
@@ -49,6 +67,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     `Agendadas para amanhã: ${scheduled.count ?? 0}`,
     `Piloto: ${count('ok')} agendadas, ${count('draft')} rascunhos, ${count('error')} falhas, ${count('skipped')} puladas`,
     ...(errors.length ? [`Falhas: ${errors.join(' | ').slice(0, 300)}`] : []),
+    ...(moneyLines.length ? ['', ...moneyLines] : []),
     '',
     `Google (28 dias): Discover ${sum('google_discover', 'clicks')} cliques / ${sum('google_discover', 'impressions')} impressões · Busca ${sum('google_web', 'clicks')} / ${sum('google_web', 'impressions')} · News ${sum('google_news', 'clicks')}`,
     ...(top.length ? ['Mais clicadas:', ...top.map(([path, c]) => `• ${c} cliques · olhapauta.com.br${path}`)] : []),
@@ -66,6 +85,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
   const token = getRuntimeEnv(locals, 'TELEGRAM_BOT_TOKEN');
   const chatId = getRuntimeEnv(locals, 'TELEGRAM_CHAT_ID');
+  if (new URL(request.url).searchParams.has('dry')) return respond({ ok: true, enviado: false, motivo: 'teste (dry)', text });
   if (!token || !chatId) return respond({ ok: true, enviado: false, motivo: 'Telegram não configurado', text });
   const sent = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
