@@ -18,6 +18,8 @@ interface Props {
   showReadingBar?: boolean;
   /** Ativa o snippet Google News (Subscribe with Google) — só nas páginas de pauta. */
   googleNewsSwg?: boolean;
+  /** Página que não deve ser indexada (ex.: 404). */
+  noindex?: boolean;
   /** Imagem LCP para preload (hero da home / capa da pauta). */
   preloadImage?: { src: string; srcset?: string; sizes?: string };
 }
@@ -34,6 +36,7 @@ const {
   jsonLd,
   showReadingBar = false,
   googleNewsSwg = false,
+  noindex = false,
   preloadImage,
 } = Astro.props;
 
@@ -59,7 +62,7 @@ const searchIndex = allPublishedPautas.map((p) => ({
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'} />
     <link rel="canonical" href={canonicalUrl} />
     {adsenseClient && <meta name="google-adsense-account" content={adsenseClient} />}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
