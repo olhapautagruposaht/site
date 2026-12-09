@@ -5,7 +5,36 @@
  */
 import astro from '@astrojs/cloudflare/entrypoints/server';
 
-type Env = Record<string, unknown> & { ADMIN_API_KEY?: string; ADMIN_API_KEYS?: string };
+type KV = { get(key: string): Promise<string | null>; put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void> };
+type Env = Record<string, unknown> & {
+  ADMIN_API_KEY?: string; ADMIN_API_KEYS?: string; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string; SESSION?: KV;
+};
+
+/**
+ * Alerta no Telegram quando uma rota do cron falha (HTTP 5xx ou exceção). No máximo um aviso por rota a cada hora,
+ * guardado no KV, para uma falha que se repete a cada 10 minutos não virar spam.
+ */
+async function alert(env: Env, path: string, detail: string): Promise<void> {
+  const token = typeof env.TELEGRAM_BOT_TOKEN === 'string' ? env.TELEGRAM_BOT_TOKEN : '';
+  const chatId = typeof env.TELEGRAM_CHAT_ID === 'string' ? env.TELEGRAM_CHAT_ID : '';
+  if (!token || !chatId) return;
+  const lockKey = `alert:${path}`;
+  try {
+    if (env.SESSION && await env.SESSION.get(lockKey)) return;
+    await env.SESSION?.put(lockKey, '1', { expirationTtl: 3600 });
+  } catch { /* sem KV: alerta assim mesmo */ }
+  const text = `⚠️ OlhaPauta: o cron ${path} falhou.\n${detail.slice(0, 500)}\nPróximo aviso desta rota em até 1h se continuar falhando.`;
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (e) {
+    console.error(`[cron] alerta do Telegram falhou: ${(e as Error).message}`);
+  }
+}
 type Ctx = { waitUntil(p: Promise<unknown>): void; passThroughOnException?(): void };
 
 function pickKey(env: Env): string {
@@ -21,7 +50,11 @@ function pickKey(env: Env): string {
 
 async function call(env: Env, ctx: Ctx, path: string): Promise<void> {
   const key = pickKey(env);
-  if (!key) { console.error(`[cron] ${path}: nenhuma chave admin configurada no Worker`); return; }
+  if (!key) {
+    console.error(`[cron] ${path}: nenhuma chave admin configurada no Worker`);
+    await alert(env, path, 'Nenhuma chave admin (ADMIN_API_KEY) configurada no Worker.');
+    return;
+  }
   const request = new Request(`https://olhapauta.com.br${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -32,8 +65,10 @@ async function call(env: Env, ctx: Ctx, path: string): Promise<void> {
     const res = await astro.fetch(request, env, ctx);
     const text = (await res.text()).slice(0, 300);
     console.log(`[cron] ${path} -> ${res.status} em ${Date.now() - started}ms ${text}`);
+    if (res.status >= 500) await alert(env, path, `HTTP ${res.status}: ${text}`);
   } catch (e) {
     console.error(`[cron] ${path} falhou: ${(e as Error).message}`);
+    await alert(env, path, (e as Error).message);
   }
 }
 
@@ -45,7 +80,7 @@ export default {
     const jobs: Promise<void>[] = [call(env, ctx, '/api/cron/autopilot')];
     if (m % 30 === 0) jobs.push(call(env, ctx, '/api/cron/trends')); // tendências a cada 30 min
     // Avisa o IndexNow 10 min depois de cada horário de publicação (que cai em :00 ou :30, de 07:30 a 20:30 BRT).
-    // O endpoint só considera pautas publicadas nos últimos 25 min, então cada pauta é avisada uma única vez.
+    // O endpoint considera as pautas publicadas nos últimos 30 min; o envio às redes tem trava no KV contra repetição.
     if (m === 10 || m === 40) {
       jobs.push(call(env, ctx, '/api/cron/publish-ping'));
     }

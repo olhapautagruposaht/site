@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BRT_OFFSET_MS, normalizeDailyLimit, type DailyLimit } from './editorial-schedule';
 import { slugify } from './editorial-validator';
+import { ORDEM_FORMATOS } from './editorial-formats';
 
 export type AutopilotSlot = {
   id: string;
@@ -166,8 +167,11 @@ export async function advanceRun(
 
   const idea = state.idea!;
   if (state.stage === 'text') {
+    // Cada horário escreve num formato diferente (notícia, alerta, guia, explicador, comparativo, análise).
+    const position = Math.max(0, config.slots.findIndex((s) => s.id === slot.id));
+    const formato = ORDEM_FORMATOS[position % ORDEM_FORMATOS.length];
     const gen = await call('/api/admin/generate', {
-      topic: `${idea.titulo}. ${idea.angulo}`, trilha: idea.trilha, foco: slot.foco, use_web_search: true, source_urls: idea.source_urls,
+      topic: `${idea.titulo}. ${idea.angulo}`, trilha: idea.trilha, foco: slot.foco, formato, use_web_search: true, source_urls: idea.source_urls,
     });
     if (!gen.ok) throw new Error(`Texto: ${gen.data?.error ?? `HTTP ${gen.status}`}`);
     // A revisão automática é um segundo olhar do modelo e varia entre execuções: reprovou, tenta escrever de novo uma vez.

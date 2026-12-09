@@ -1,4 +1,5 @@
 import type { PautaSection, PautaFaq, TrilhaSlug } from '../data/pautas';
+import { checkEditorialStyle } from './editorial-style';
 
 export interface PautaPayload {
   id?: string;
@@ -199,6 +200,15 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
     detail: internalCount >= 2
       ? `${internalCount} links para outras pautas.`
       : `${internalCount} link(s). Ao publicar, o OlhaPauta completa até 2 automaticamente.`,
+  });
+
+  // 9. Estilo: tiques de IA, título, parágrafos longos e abertura repetida (src/lib/editorial-style.ts)
+  const style = checkEditorialStyle(p);
+  checks.push({
+    id: 'style',
+    label: 'Texto com cara de humano (estilo e ritmo)',
+    status: style.blockers.length ? 'fail' : style.fixes.length ? 'warn' : 'pass',
+    detail: style.fixes.length ? style.fixes.join(' ') : 'Sem tiques de IA, título enxuto e parágrafos curtos.',
   });
 
   const passed = checks.filter((c) => c.status === 'pass').length;

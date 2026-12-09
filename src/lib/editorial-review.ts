@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { editorialHref, editorialLinks } from './editorial-links';
 import type { PautaPayload } from './editorial-validator';
+import { checkEditorialStyle } from './editorial-style';
 
 const line = v.pipe(v.string(), v.trim(), v.minLength(1));
 const lines = v.array(line);
@@ -211,7 +212,13 @@ export function reviewDraft(
   }
   const similar = findSimilarTitle(draft.titulo ?? '', existing);
   if (similar) blockers.push(`Já existe uma pauta com título parecido: ${similar.titulo}`);
-  return { blockers, prioridades: review?.prioridades ?? [], evidence, sources: sources.map((source) => source.url) };
+  // Estilo (tiques de IA, título, parágrafos, abertura): correções entram na reescrita; casos graves bloqueiam.
+  const style = checkEditorialStyle(draft);
+  blockers.push(...style.blockers);
+  return {
+    blockers, prioridades: review?.prioridades ?? [], estilo: style.fixes, estiloReescrever: style.needsRewrite,
+    evidence, sources: sources.map((source) => source.url),
+  };
 }
 
 /**

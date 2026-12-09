@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { isFormato } from '../../../lib/editorial-formats';
 import {
   NOINDEX_HEADERS,
   getAdminApiKey,
@@ -56,6 +57,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
     const trilha = Object.hasOwn(TRILHA_LABELS, body?.trilha) ? body.trilha as TrilhaSlug : 'ia';
     const foco = body?.foco === 'search' ? 'search' : 'discover';
+    const formato = isFormato(body?.formato) ? body.formato : undefined;
     const useWebSearch = body?.use_web_search !== false;
     const sourceUrls: string[] = Array.isArray(body?.source_urls)
       ? body.source_urls.filter((u: unknown) => typeof u === 'string' && u.length <= 2048 && u.trim()).slice(0, 5)
@@ -80,6 +82,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       topic,
       trilha,
       foco,
+      formato,
       sourceUrls,
       useWebSearch,
       existingPautas,

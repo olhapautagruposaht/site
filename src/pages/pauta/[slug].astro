@@ -6,6 +6,7 @@ import AdSlot from '../../components/AdSlot.astro';
 import { fetchPublishedPautas } from '../../lib/supabase';
 import { SITE_URL, SOCIAL_PROFILES, AUTHOR_PROFILES, slugifyAuthor } from '../../data/site';
 import { editorialHref, editorialLinks } from '../../lib/editorial-links';
+import { rankRelated } from '../../lib/related';
 
 const { slug } = Astro.params;
 const allPautas = await fetchPublishedPautas();
@@ -39,12 +40,11 @@ sectionWords.forEach((words, index) => {
     lastAdAt = wordsSeen;
   }
 });
-const nextPauta = allPautas.length > 1 ? allPautas[(currentIndex + 1) % allPautas.length] : null;
-const relatedPautas = allPautas
-  .filter((p) => p.slug !== pauta.slug && p.slug !== nextPauta?.slug)
-  .slice(0, 2);
-const inlineReadMore =
-  allPautas.find((p) => p.slug !== pauta.slug && p.trilha === pauta.trilha) || nextPauta;
+// Próxima pauta e relacionadas por afinidade de assunto (tags, editoria, título), não pela ordem cronológica.
+const ranked = rankRelated(pauta, allPautas);
+const nextPauta = ranked[0] ?? null;
+const relatedPautas = ranked.slice(1, 3);
+const inlineReadMore = ranked.find((p) => p.trilha === pauta.trilha) || nextPauta;
 
 const escapeHtmlText = (str: string) =>
   str

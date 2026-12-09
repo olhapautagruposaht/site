@@ -10,6 +10,9 @@ const heroPauta = allPautas.find((p) => p.destaque) ?? allPautas[0];
 const remaining = allPautas.filter((p) => p.slug !== heroPauta.slug);
 const featuredPair = remaining.slice(0, 2);
 const featuredTrio = remaining.slice(2, 5);
+// Pautas já exibidas nos destaques não se repetem na lista (voltam só quando o leitor filtra por editoria).
+const featuredSlugs = new Set([heroPauta, ...featuredPair, ...featuredTrio].map((p) => p.slug));
+const moreCount = allPautas.length - featuredSlugs.size;
 
 Astro.response.headers.set(
   'Cache-Control',
@@ -85,12 +88,29 @@ const homeJsonLd = {
         Últimas pautas<span class="text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">.</span>
       </h1>
 
+      <!-- Atalhos das editorias no celular (o menu do cabeçalho só aparece a partir do tablet) -->
+      <nav class="md:hidden -mx-5 -mt-3 mb-6 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Editorias">
+        <ul class="flex w-max gap-2">
+          {TRILHAS.map((trilha) => (
+            <li>
+              <a
+                href={`/pautas/${trilha.slug}`}
+                data-astro-prefetch="viewport"
+                class="block rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] px-4 py-2 text-[13px] font-medium text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] active:opacity-70"
+              >
+                {trilha.nome}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
       <!-- Row 1: Full-width Horizontal Hero Card (Apple Newsroom Signature) -->
       <article class="group overflow-hidden rounded-[20px] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] transition-shadow duration-300 hover:shadow-[0_12px_36px_rgba(0,0,0,0.06)] dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
         <a
           href={`/pauta/${heroPauta.slug}`}
           data-astro-prefetch="viewport"
-          class="grid lg:grid-cols-12 focus:outline-none"
+          class="grid lg:grid-cols-12 rounded-[20px]"
         >
           <div class="lg:col-span-7 overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
             <img
@@ -138,7 +158,7 @@ const homeJsonLd = {
               <a
                 href={`/pauta/${pauta.slug}`}
                 data-astro-prefetch="viewport"
-                class="flex flex-1 flex-col focus:outline-none"
+                class="flex flex-1 flex-col rounded-[20px]"
               >
                 <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
                   <img
@@ -185,7 +205,7 @@ const homeJsonLd = {
               <a
                 href={`/pauta/${pauta.slug}`}
                 data-astro-prefetch="viewport"
-                class="flex flex-1 flex-col focus:outline-none"
+                class="flex flex-1 flex-col rounded-[20px]"
               >
                 <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
                   <img
@@ -223,11 +243,48 @@ const homeJsonLd = {
           ))}
         </div>
       )}
+
+      <!-- Newsletter logo após os destaques: o leitor já viu o que o OlhaPauta entrega -->
+      <aside class="mt-10 rounded-[20px] bg-[var(--color-ink)] dark:bg-[var(--color-dark-surface)] dark:ring-1 dark:ring-[var(--color-dark-rule)] p-7 sm:p-10" aria-labelledby="home-newsletter-title">
+        <div class="grid gap-7 lg:grid-cols-12 lg:items-center">
+          <div class="lg:col-span-7">
+            <h2 id="home-newsletter-title" class="text-[22px] sm:text-[26px] font-bold leading-[1.2] tracking-[-0.025em] text-[var(--color-dark-ink)] text-balance">
+              Receba as pautas de IA que realmente importam<span class="text-[var(--color-dark-accent)]">.</span>
+            </h2>
+            <p class="mt-2.5 max-w-[52ch] text-[15px] leading-relaxed text-[var(--color-dark-muted)]">
+              Um resumo semanal direto com análises, modelos e ferramentas práticas, escrito para ser lido em 3 minutos.
+            </p>
+          </div>
+
+          <form data-newsletter-form data-source="home" class="lg:col-span-5" novalidate>
+            <div class="flex flex-col gap-2.5 sm:flex-row">
+              <label for="home-newsletter-email" class="sr-only">Seu e-mail</label>
+              <input
+                id="home-newsletter-email"
+                name="email"
+                type="email"
+                required
+                autocomplete="email"
+                inputmode="email"
+                placeholder="voce@exemplo.com"
+                class="min-w-0 flex-1 rounded-full border border-white/15 bg-white/[0.06] px-4 py-3 text-[15px] text-[var(--color-dark-ink)] placeholder:text-white/55 focus:border-white/60 focus:outline-none transition-colors"
+              />
+              <button
+                type="submit"
+                class="rounded-full bg-[var(--color-dark-ink)] px-6 py-3 text-[15px] font-semibold text-[var(--color-ink)] hover:bg-white transition-colors cursor-pointer whitespace-nowrap disabled:cursor-default disabled:opacity-70"
+              >
+                Assinar grátis
+              </button>
+            </div>
+            <p data-newsletter-feedback class="mt-2 min-h-[18px] pl-2 text-[13px] text-[var(--color-dark-muted)]" aria-live="polite"></p>
+          </form>
+        </div>
+      </aside>
     </section>
   </div>
 
   <!-- Section 2: "Mais do OlhaPauta" (only rendered when there are 2+ pautas) -->
-  {allPautas.length > 1 && (
+  {moreCount > 0 && (
     <section id="indice" class="mx-auto max-w-[980px] px-5 pt-16 pb-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] pb-5">
         <h2 class="text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
@@ -263,12 +320,16 @@ const homeJsonLd = {
         {allPautas.map((pauta) => (
           <article
             data-trilha={pauta.trilha}
-            class="pauta-row group py-6 md:border-b md:border-[var(--color-rule)] md:dark:border-[var(--color-dark-rule)]"
+            data-featured={featuredSlugs.has(pauta.slug) ? '1' : undefined}
+            class:list={[
+              'pauta-row group py-6 md:border-b md:border-[var(--color-rule)] md:dark:border-[var(--color-dark-rule)]',
+              featuredSlugs.has(pauta.slug) && 'hidden',
+            ]}
           >
             <a
               href={`/pauta/${pauta.slug}`}
               data-astro-prefetch="viewport"
-              class="flex items-start gap-4 focus:outline-none"
+              class="flex items-start gap-4 rounded-xl"
             >
               <div class="h-[88px] w-[124px] shrink-0 overflow-hidden rounded-xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)]">
                 <img
@@ -315,44 +376,6 @@ const homeJsonLd = {
     </section>
   )}
 
-  <!-- Section 3: Clean Newsletter Band -->
-  <section class="mx-auto max-w-[980px] px-5 pt-12">
-    <div class="rounded-[20px] bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)] p-7 sm:p-10">
-      <div class="grid gap-8 lg:grid-cols-12 lg:items-center">
-        <div class="lg:col-span-7">
-          <h2 class="text-[22px] sm:text-[26px] font-bold tracking-[-0.025em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-            Receba as pautas de IA que realmente importam<span class="text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">.</span>
-          </h2>
-          <p class="mt-2.5 text-[15px] leading-relaxed text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)]">
-            Um resumo semanal direto com análises, modelos e ferramentas práticas, escrito para ser lido em 3 minutos.
-          </p>
-        </div>
-
-        <form id="newsletter-form" class="lg:col-span-5 flex flex-col gap-2">
-          <div class="flex flex-col sm:flex-row gap-2.5">
-            <label for="newsletter-email" class="sr-only">Seu e-mail</label>
-            <input
-              id="newsletter-email"
-              name="email"
-              type="email"
-              required
-              placeholder="voce@exemplo.com"
-              class="flex-1 rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] bg-[var(--color-paper)] dark:bg-[var(--color-dark-paper)] px-4 py-2.5 text-sm text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-ink)] dark:focus:border-[var(--color-dark-ink)] focus:outline-none"
-            />
-            <button
-              id="newsletter-submit"
-              type="submit"
-              class="rounded-full bg-[var(--color-ink)] dark:bg-[var(--color-dark-ink)] px-5 py-2.5 text-sm font-medium text-[var(--color-paper)] dark:text-[var(--color-dark-paper)] hover:opacity-85 transition-opacity cursor-pointer whitespace-nowrap"
-            >
-              Assinar
-            </button>
-          </div>
-          <p id="newsletter-feedback" class="hidden text-xs text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)] pl-2" aria-live="polite"></p>
-        </form>
-      </div>
-    </div>
-  </section>
-
   <script is:inline>
     document.addEventListener('astro:page-load', () => {
       const buttons = document.querySelectorAll('.filter-btn');
@@ -390,7 +413,9 @@ const homeJsonLd = {
 
           rows.forEach((row) => {
             const trilha = row.getAttribute('data-trilha');
-            if (filter === 'all' || trilha === filter) {
+            // "Todas" mostra só o que não está nos destaques; uma editoria mostra todas as pautas dela.
+            const visible = filter === 'all' ? row.getAttribute('data-featured') !== '1' : trilha === filter;
+            if (visible) {
               row.classList.remove('hidden');
             } else {
               row.classList.add('hidden');
@@ -399,44 +424,6 @@ const homeJsonLd = {
         });
       });
 
-      const nlForm = document.getElementById('newsletter-form');
-      if (nlForm && !nlForm.dataset.bound) {
-        nlForm.dataset.bound = '1';
-        nlForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const emailInput = document.getElementById('newsletter-email');
-          const submitBtn = document.getElementById('newsletter-submit');
-          const feedback = document.getElementById('newsletter-feedback');
-          const email = emailInput?.value?.trim();
-          if (!email || !submitBtn) return;
-
-          submitBtn.textContent = 'Salvando…';
-          submitBtn.disabled = true;
-
-          try {
-            const res = await fetch('/api/newsletter', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email }),
-            });
-            const data = await res.json();
-            if (feedback) {
-              feedback.textContent = data.message || 'Inscrito com sucesso.';
-              feedback.classList.remove('hidden');
-            }
-            if (data.ok) {
-              submitBtn.textContent = 'Inscrito ✓';
-              if (emailInput) emailInput.value = '';
-            } else {
-              submitBtn.textContent = 'Assinar';
-              submitBtn.disabled = false;
-            }
-          } catch {
-            submitBtn.textContent = 'Assinar';
-            submitBtn.disabled = false;
-          }
-        });
-      }
     });
   </script>
 </BaseLayout>

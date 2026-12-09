@@ -20,7 +20,7 @@ import {
 import { verifyEditorialApproval } from '../../../lib/editorial-approval';
 import { normalizeDailyLimit } from '../../../lib/editorial-schedule';
 import { loadConfig } from '../../../lib/autopilot';
-import { findSimilarTitle } from '../../../lib/editorial-review';
+import { findSimilarTitle, findSimilarTopic } from '../../../lib/editorial-review';
 import { verifyPublicCover } from '../../../lib/cover-quality';
 
 import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
@@ -281,6 +281,20 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         if (duplicate) {
           const message = 'Já existe uma pauta publicada ou agendada com título muito parecido.';
           return jsonError(message, 422, [message]);
+        }
+        // Mesmo assunto contado com outras palavras nas últimas 3 semanas (ex.: duas pautas sobre o mesmo ranking).
+        if (attempt === 0) {
+          const recentQuery = client.from('pautas').select('id, titulo, tags').eq('status', 'published')
+            .gte('published_at', new Date(Date.now() - 21 * 86_400_000).toISOString());
+          if (payload.id) recentQuery.neq('id', payload.id);
+          const recent = await recentQuery;
+          const sameTopic = findSimilarTopic(payload.titulo, (recent.data ?? []).map((row) => ({
+            titulo: row.titulo, tags: Array.isArray(row.tags) ? row.tags : [],
+          })), (payload.tags ?? []).join(' '));
+          if (sameTopic) {
+            const message = `O OlhaPauta já cobriu este assunto nas últimas 3 semanas: "${sameTopic.titulo}". Escolha outro ângulo ou atualize a pauta existente.`;
+            return jsonError(message, 422, [message]);
+          }
         }
         // Leave room for the network round trip before the database enforces its 10-minute minimum.
         const slot = findNextPrimeSlot(

@@ -68,6 +68,35 @@
     background-color: rgba(217, 43, 43, 0.14);
     color: inherit;
   }
+
+  /* Foco de teclado visível e na cor da marca (links, botões e cards clicáveis) */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  html.dark :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline-color: var(--color-dark-accent);
+  }
+}
+
+/* Rodapé preto: links claros com sublinhado só na interação */
+.op-footer ::selection {
+  background-color: rgba(239, 68, 68, 0.35);
+}
+.op-footer :where(a, button, input):focus-visible {
+  outline-color: var(--color-dark-accent);
+}
+.op-footer-link {
+  color: var(--color-dark-muted);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+  transition: color 150ms ease-out, text-decoration-color 150ms ease-out;
+}
+.op-footer-link:hover {
+  color: var(--color-dark-ink);
+  text-decoration-color: rgba(245, 245, 247, 0.4);
 }
 
 /* Apple Newsroom Editorial Prose */
