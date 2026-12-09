@@ -134,7 +134,7 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
   checks.push({
     id: 'title',
     label: 'Título (H1 único · 40 a 105 caracteres)',
-    status: titleLen >= 40 && titleLen <= 105 ? 'pass' : titleLen >= 15 ? 'warn' : 'fail',
+    status: titleLen >= 70 && titleLen <= 135 ? 'pass' : titleLen >= 15 ? 'warn' : 'fail',
     detail: `${titleLen} caracteres.`,
   });
   if (titleLen < 15) blockers.push('Título muito curto ou vazio.');

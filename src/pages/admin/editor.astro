@@ -964,7 +964,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       },
       {
         test: /Título muito curto/i, where: 'Título e resumo › Título', target: 'f-titulo',
-        how: 'Escreva um título com 50 a 85 caracteres.', resolved: () => $('f-titulo').value.trim().length >= 15,
+        how: 'Escreva um título com 80 a 130 caracteres: frase completa com fato, número ou lugar e consequência.', resolved: () => $('f-titulo').value.trim().length >= 15,
       },
       {
         test: /Subtítulo/i, where: 'Título e resumo › Subtítulo', target: 'f-subtitulo',
@@ -1203,7 +1203,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       const checks = [
         { ok: !hasDashes ? 'pass' : 'fail', label: 'Zero travessões (— / –)', detail: hasDashes ? 'Remova travessões!' : 'OK' },
         { ok: foundCliches.length === 0 ? 'pass' : 'warn', label: 'Sem clichês de IA', detail: foundCliches.length ? foundCliches.join(', ') : 'OK' },
-        { ok: p.titulo.length >= 40 && p.titulo.length <= 105 ? 'pass' : p.titulo.length >= 15 ? 'warn' : 'fail', label: 'Título H1 (40–105 chars)', detail: `${p.titulo.length} chars` },
+        { ok: p.titulo.length >= 70 && p.titulo.length <= 135 ? 'pass' : p.titulo.length >= 15 ? 'warn' : 'fail', label: 'Título H1 (80–130 chars)', detail: `${p.titulo.length} chars` },
         { ok: p.imagem_url && p.imagem_alt.length >= 15 ? 'pass' : p.imagem_url ? 'warn' : 'fail', label: 'Arquivo e texto alternativo da capa', detail: p.imagem_url ? 'Veja as dimensões na prévia' : 'Faltando' },
         { ok: words >= 250 && h2Count >= 1 ? 'pass' : 'fail', label: 'Estrutura mínima do CMS', detail: `${words} pal. · ${h2Count} H2` },
         { ok: p.tldr.length >= 3 ? 'pass' : 'warn', label: 'O que você precisa saber (3)', detail: `${p.tldr.length}/3` },

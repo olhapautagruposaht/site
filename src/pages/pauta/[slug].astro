@@ -246,7 +246,7 @@ const jsonLd = {
 ---
 
 <BaseLayout
-  title={`${pauta.titulo} | OlhaPauta`}
+  title={pauta.titulo.length > 70 ? pauta.titulo : `${pauta.titulo} | OlhaPauta`}
   description={pauta.subtitulo}
   ogImage={pauta.imagem.url}
   ogType="article"
@@ -274,13 +274,28 @@ const jsonLd = {
         </div>
       </div>
 
-      <h1 class="mt-4 text-[34px] sm:text-[48px] font-bold leading-[1.08] tracking-[-0.032em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
+      <h1 class:list={[
+        'mt-4 font-bold tracking-[-0.032em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] text-balance',
+        pauta.titulo.length > 90 ? 'text-[28px] sm:text-[40px] leading-[1.12]' : 'text-[34px] sm:text-[48px] leading-[1.08]',
+      ]}>
         {pauta.titulo}
       </h1>
 
       <p class="mt-5 text-[19px] sm:text-[21px] leading-[1.42] tracking-[-0.015em] text-[var(--color-ink)]/85 dark:text-[var(--color-dark-ink)]/85">
         {pauta.subtitulo}
       </p>
+
+      <!-- Fonte preferida no Google: quem marca passa a ver mais o OlhaPauta nas Principais notícias -->
+      <a
+        href="https://www.google.com/preferences/source?q=olhapauta.com.br"
+        target="_blank"
+        rel="noopener"
+        onclick="window.gtag && window.gtag('event', 'preferred_source_click', { location: 'pauta_topo' })"
+        class="mt-5 inline-flex items-center gap-2 rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:border-[var(--color-ink)] dark:hover:border-[var(--color-dark-ink)] transition-colors"
+      >
+        <svg class="h-3.5 w-3.5 text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
+        Prefira o OlhaPauta no Google
+      </a>
 
       <!-- Actions Bar: Audio Accessibility Player + Clean Brazil-First Share -->
       <div class="mt-7 flex flex-wrap items-center justify-between gap-4">
@@ -689,6 +704,10 @@ const jsonLd = {
           <button id="end-copy-link" type="button" class="inline-flex items-center rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] px-4 py-2.5 text-[13px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:opacity-75 cursor-pointer">Copiar link</button>
         </div>
         <p id="end-share-hint" class="mt-3 text-[12px] text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]" aria-live="polite">Para o Instagram, copie o link e cole nos stories ou na bio.</p>
+        <p class="mt-3 text-[13px] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)]">
+          Quer ver mais pautas como esta no Google?
+          <a href="https://www.google.com/preferences/source?q=olhapauta.com.br" target="_blank" rel="noopener" onclick="window.gtag && window.gtag('event', 'preferred_source_click', { location: 'pauta_fim' })" class="font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] underline underline-offset-4">Marque o OlhaPauta como fonte preferida</a>.
+        </p>
       </section>
 
       <!-- Primary Next Pauta Card (only when there are 2+ pautas) -->

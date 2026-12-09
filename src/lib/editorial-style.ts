@@ -96,9 +96,11 @@ export function checkEditorialStyle(draft: Partial<PautaPayload>): StyleReport {
 
   // 2. Título: curto o bastante para o Discover e sem fórmula
   const title = (draft.titulo ?? '').trim();
-  if (title.length > 75 || TITLE_FORMULAS.test(title) || /[.]\s*$/.test(title)) serious = true;
-  if (title.length > 75) fixes.push(`Encurte o título para até 70 caracteres (hoje tem ${title.length}), mantendo o fato e a consequência.`);
-  if (title.length > 95) blockers.push(`Título com ${title.length} caracteres: o Google corta e o Discover perde clique.`);
+  // Manchete no padrão dos sites de maior audiência no Discover: frase completa e específica, de 80 a 130 caracteres.
+  if (title.length < 60 || title.length > 140 || TITLE_FORMULAS.test(title) || /[.]\s*$/.test(title)) serious = true;
+  if (title.length < 60) fixes.push(`Título curto demais (${title.length} caracteres): escreva uma frase completa de 80 a 130 caracteres com quem fez, o quê, um número ou lugar concreto e a consequência.`);
+  if (title.length > 140) fixes.push(`Encurte o título para até 130 caracteres (hoje tem ${title.length}), mantendo o fato e a consequência.`);
+  if (title.length > 160) blockers.push(`Título com ${title.length} caracteres: longo demais até para o Discover.`);
   const formula = title.match(TITLE_FORMULAS);
   if (formula) fixes.push(`Tire do título a fórmula "${formula[1]}" e diga diretamente o fato ou a consequência.`);
   if (/[.]\s*$/.test(title)) fixes.push('Título não termina com ponto final.');
@@ -135,8 +137,8 @@ export function checkEditorialStyle(draft: Partial<PautaPayload>): StyleReport {
 export function titleProblems(title: string, bodyText: string): string[] {
   const problems: string[] = [];
   const t = title.trim();
-  if (t.length < 35) problems.push('curto demais');
-  if (t.length > 75) problems.push('longo demais');
+  if (t.length < 70) problems.push('curto demais');
+  if (t.length > 135) problems.push('longo demais');
   if (TITLE_FORMULAS.test(t)) problems.push('usa fórmula');
   if (/[.]\s*$/.test(t)) problems.push('termina com ponto');
   if ((t.match(/:/g) ?? []).length > 1) problems.push('mais de um dois-pontos');

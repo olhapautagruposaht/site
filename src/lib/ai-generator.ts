@@ -74,7 +74,8 @@ REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
    - Insira naturalmente 1 a 2 links externos reais no meio dos parágrafos usando Markdown: [Nome da Fonte](https://url-exata) usando APENAS URLs reais vindas da pesquisa web ou das fontes fornecidas. NUNCA invente URLs.
 6. Estrutura para Google Discover, Google Search, AIO (AI Overviews) e GEO (ChatGPT/Perplexity):
    - Antes de escrever, considere três ângulos: consequência para o leitor, tarefa concreta e descoberta contraintuitiva. Escolha o que tiver maior relevância e melhor evidência. Não inclua essa deliberação no JSON.
-   - Título (H1): até 70 caracteres. Mostre o fato e a consequência, tarefa ou descoberta específica, com sujeito e verbo. Use números só com evidência. Proibido usar fórmulas ("o que muda", "entenda", "saiba como", "veja", "tudo sobre", "confira"), terminar com ponto final ou usar mais de um dois-pontos. Varie a estrutura: nem todo título precisa de dois-pontos ou de "mas".
+   - Título (H1): frase completa de 80 a 130 caracteres, no padrão dos títulos que mais rendem no Google Discover brasileiro. Estrutura: quem (empresa, produto, órgão ou grupo de pessoas, nomeado) + verbo forte no presente ou passado + o fato com o dado mais concreto da apuração (número, valor em R$, data, lugar, prazo) + a consequência ou o detalhe que desperta curiosidade, ligados por "e", "com", "para", "após" ou "mas". Exemplo de forma (não de conteúdo): "Banco Central libera X para clientes de Y e dá até 30 de junho para Z". Use números só com evidência. Proibido usar fórmulas ("o que muda", "entenda", "saiba como", "veja", "tudo sobre", "confira"), terminar com ponto final ou usar mais de um dois-pontos. Prefira frase direta a "assunto: complemento". Pergunta só quando for a dúvida real do leitor ("Como a ANPD vai fiscalizar...?").
+   - H2: escreva os intertítulos como a pergunta ou a tarefa do leitor ("Quem já pode usar", "Quanto custa no Brasil", "Como conferir se a sua conta foi afetada", "O que acontece se você não atualizar"), não como rótulos genéricos.
    - Subtítulo: acrescente contexto, condição ou limite que ajude o leitor a entender a promessa do título. Entre 100 e 155 caracteres, porque ele vira a meta description e o Google corta acima de 160.
    - Resumo curto: 1 a 2 frases claras para cards.
    - TL;DR ("O que você precisa saber"): exatamente 3 pontos objetivos.
@@ -683,7 +684,7 @@ REGRAS PARA AS PAUTAS:
 - Se não houver oportunidades boas, retorne menos de cinco. Uma sugestão fraca é pior que nenhuma.
 - Com uma editoria solicitada, mantenha todas as sugestões dentro dela.
 - PROIBIDO jargão corporativo obscuro no título (nada de "SOC", "CISO", "SIEM"). Escreva para brasileiros que usam celular, WhatsApp, trabalho digital e ferramentas de IA.
-- Títulos claros e específicos, 100% honestos e dentro das políticas do Google Discover (nada de clickbait, nunca travessão — ou –).
+- Títulos claros e específicos, 100% honestos e dentro das políticas do Google Discover (nada de clickbait, nunca travessão — ou –). Frase completa de 80 a 130 caracteres: quem + verbo + o dado concreto da fonte (número, valor, data, lugar) + a consequência.
 - "motivo" deve dizer o que é NOVO e a data/fonte do fato, em uma frase concreta, sem frases genéricas como "o leitor precisa entender".
 
 RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
@@ -1050,8 +1051,8 @@ RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
       const result = await callProviderJson<{ opcoes?: string[]; escolhido?: number; motivo?: string }>(
         settings,
         `Você vai titular esta matéria do OlhaPauta para o Google Discover e a Busca.
-Escreva 5 títulos alternativos, com estruturas diferentes entre si (fato + consequência; pergunta concreta; número verificável; cena; contraste). Depois escolha, entre os 5 e o título atual, o que mais provavelmente leva o leitor brasileiro a clicar SEM prometer mais do que o texto entrega.
-Regras: entre 40 e 70 caracteres; sujeito e verbo; nomeie a empresa, o produto ou o órgão quando forem o assunto; nada de "o que muda", "entenda", "saiba", "veja", "confira", "tudo sobre"; sem ponto final; no máximo um dois-pontos; nenhum número, nome ou promessa que não esteja no texto; sem caixa alta nem exclamação.
+Escreva 5 títulos alternativos no padrão das manchetes que mais rendem no Google Discover brasileiro: frase completa e específica de 80 a 130 caracteres, com quem (nomeado) + verbo forte + o dado mais concreto do texto (número, valor em R$, data, lugar, prazo) + a consequência ou o detalhe que desperta curiosidade. Varie a estrutura entre eles (fato com número e consequência; fato e prazo; contraste com "mas"; pergunta concreta do leitor; detalhe surpreendente do texto). Depois escolha, entre os 5 e o título atual, o que mais provavelmente leva o leitor brasileiro a clicar SEM prometer mais do que o texto entrega.
+Regras: entre 80 e 130 caracteres; sujeito e verbo; nomeie a empresa, o produto ou o órgão; nada de "o que muda", "entenda", "saiba", "veja", "confira", "tudo sobre"; sem ponto final; no máximo um dois-pontos; nenhum número, nome ou promessa que não esteja no texto; sem caixa alta nem exclamação.
 Evite repetir a estrutura destes títulos recentes do site: ${JSON.stringify(recentTitles)}
 ${input.titleHint ?? ''}
 TÍTULO ATUAL: ${draft.titulo}
