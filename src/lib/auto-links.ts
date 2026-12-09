@@ -135,8 +135,10 @@ export function autoLinkInternal(
       const tags = (c.tags ?? []).map((t) => fold(t).trim());
       const tagHits = tags.filter((t) => own.has(t)).length;
       const wordHits = fold(c.titulo).split(/[^a-z0-9%]+/).filter((w) => ownTitle.has(w)).length;
-      return { c, score: tagHits * 3 + wordHits + (c.trilha === ctx.trilha ? 2 : 0) - order * 0.01 };
+      return { c, tagHits, wordHits, score: tagHits * 3 + wordHits + (c.trilha === ctx.trilha ? 2 : 0) - order * 0.01 };
     })
+    // Só pautas com afinidade real de assunto (tag em comum ou 2 palavras do título); mesma editoria sozinha não basta.
+    .filter(({ tagHits, wordHits }) => tagHits > 0 || wordHits >= 2)
     .sort((a, b) => b.score - a.score);
 
   const wanted = () => Math.min(MAX_LINKS, MIN_LINKS) - (linked.size - (ctx.slug ? 1 : 0));
