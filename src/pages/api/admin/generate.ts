@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isFormato } from '../../../lib/editorial-formats';
+import { performanceInsights, titleBrief } from '../../../lib/search-performance';
 import {
   NOINDEX_HEADERS,
   getAdminApiKey,
@@ -78,11 +79,15 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       public: Boolean(r.published_at && Date.parse(r.published_at) <= Date.now()),
     }));
 
+    // Títulos do próprio site com dado real de clique (GSC/Bing), para o modelo aprender o que converte.
+    const titleHint = await performanceInsights(client).then(titleBrief).catch(() => '');
+
     const { draft, webSearchUsed, review } = await generatePautaDraft(settings as AiSettings, {
       topic,
       trilha,
       foco,
       formato,
+      titleHint,
       sourceUrls,
       useWebSearch,
       existingPautas,

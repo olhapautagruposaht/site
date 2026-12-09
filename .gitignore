@@ -21,3 +21,7 @@ npm-debug.log*
 # local reference screenshots
 prints/
 .wrangler/
+
+# Chaves de conta de serviço do Google e outras credenciais locais
+olhapauta-*.json
+!package.json

@@ -84,6 +84,8 @@ export default {
     if (m === 10 || m === 40) {
       jobs.push(call(env, ctx, '/api/cron/publish-ping'));
     }
+    // Desempenho no Google Search Console e no Bing: 1x por dia, 06:20 BRT (antes do primeiro horário do piloto).
+    if (d.getUTCHours() === 9 && m === 20) jobs.push(call(env, ctx, '/api/cron/search-performance'));
     ctx.waitUntil(Promise.all(jobs));
   },
 };

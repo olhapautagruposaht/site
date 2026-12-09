@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { discoveryBrief, performanceInsights } from '../../../lib/search-performance';
 import {
   NOINDEX_HEADERS,
   getServiceSupabase,
@@ -67,11 +68,20 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       signals = [];
     }
 
+    // Desempenho real (GSC + Bing): o que trouxe cliques, o que foi ignorado e buscas onde já aparecemos.
+    let performance = '';
+    try {
+      performance = discoveryBrief(await performanceInsights(client));
+    } catch {
+      performance = '';
+    }
+
     const { suggestions, webSearchUsed, skipped } = await discoverTrendingTopics(
       settings as AiSettings,
       trilha,
       archive,
-      signals
+      signals,
+      performance
     );
 
     return new Response(JSON.stringify({ ok: true, suggestions, webSearchUsed, skipped }), {
