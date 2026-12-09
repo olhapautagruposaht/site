@@ -5,7 +5,7 @@ import { googleAccessToken } from './search-performance';
  * Leitores (Google Analytics 4) e receita (AdSense) do dia, para o resumo diário no Telegram.
  *
  * Analytics: a mesma conta de serviço do Search Console (GSC_SERVICE_ACCOUNT), com acesso de Leitor na
- * propriedade do GA4. GA4_PROPERTY_ID é opcional: sem ele, usa a primeira propriedade que a conta enxerga.
+ * propriedade do GA4. GA4_PROPERTY_ID é opcional: sem ele, acha a propriedade pelo código de medição do site.
  *
  * AdSense: o Google não aceita conta de serviço no AdSense, então usa OAuth da conta do dono
  * (ADSENSE_CLIENT_ID, ADSENSE_CLIENT_SECRET e ADSENSE_REFRESH_TOKEN, só leitura).
@@ -31,15 +31,26 @@ export interface RevenueToday {
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 
+// Código de medição do site (o mesmo do BaseLayout). A propriedade certa é a que tem um fluxo com esse código:
+// a conta de serviço pode enxergar propriedades de outros sites.
+const SITE_MEASUREMENT_ID = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
+
 async function ga4PropertyId(token: string, configured: string): Promise<string> {
   if (configured) return configured.replace(/^properties\//, '');
-  const res = await fetch('https://analyticsadmin.googleapis.com/v1beta/accountSummaries', { headers: { Authorization: `Bearer ${token}` } });
-  const data = await res.json() as { accountSummaries?: { propertySummaries?: { property: string; displayName?: string }[] }[]; error?: { message?: string } };
+  const auth = { headers: { Authorization: `Bearer ${token}` } };
+  const res = await fetch('https://analyticsadmin.googleapis.com/v1beta/accountSummaries', auth);
+  const data = await res.json() as { accountSummaries?: { propertySummaries?: { property: string }[] }[]; error?: { message?: string } };
   if (!res.ok) throw new Error(`Analytics: ${data.error?.message ?? res.status}`);
   const props = (data.accountSummaries ?? []).flatMap((a) => a.propertySummaries ?? []);
-  const pick = props.find((p) => /olha\s*pauta/i.test(p.displayName ?? '')) ?? props[0];
-  if (!pick) throw new Error('Analytics: a conta de serviço ainda não tem acesso a nenhuma propriedade.');
-  return pick.property.replace(/^properties\//, '');
+  for (const p of props) {
+    const streams = await fetch(`https://analyticsadmin.googleapis.com/v1beta/${p.property}/dataStreams`, auth)
+      .then((r) => r.json() as Promise<{ dataStreams?: { webStreamData?: { measurementId?: string } }[] }>)
+      .catch(() => ({ dataStreams: [] }));
+    if ((streams.dataStreams ?? []).some((st) => st.webStreamData?.measurementId === SITE_MEASUREMENT_ID)) {
+      return p.property.replace(/^properties\//, '');
+    }
+  }
+  throw new Error(`Analytics: a conta de serviço ainda não tem acesso à propriedade do OlhaPauta (${SITE_MEASUREMENT_ID}).`);
 }
 
 async function ga4Report(token: string, propertyId: string, body: unknown) {
