@@ -286,3 +286,57 @@ export function titleBrief(ins: PerformanceInsights): string {
   ins.lowCtr.forEach((p) => lines.push(`- muita impressão e pouco clique (${pct(p.ctr)}): ${p.titulo}`));
   return lines.join('\n');
 }
+
+// ---------- Indexação no Google (URL Inspection API, grátis: 2.000 consultas por dia) ----------
+
+const GSC_PROPERTY = 'sc-domain:olhapauta.com.br';
+
+export interface IndexingStatus {
+  checked: number;
+  indexed: number;
+  pending: { slug: string; titulo: string; state: string; ageHours: number }[];
+}
+
+/**
+ * Situação de indexação das pautas publicadas entre 20 horas e 7 dias atrás (as mais novas ainda não deram tempo
+ * ao Google). Usada no resumo diário para mostrar o gargalo e sugerir quais pedir no "Solicitar indexação".
+ */
+export async function indexingStatus(client: SupabaseClient, locals: unknown): Promise<IndexingStatus | null> {
+  const saJson = getRuntimeEnv(locals, 'GSC_SERVICE_ACCOUNT');
+  if (!saJson) return null;
+  const now = Date.now();
+  const { data: rows } = await client.from('pautas')
+    .select('slug, titulo, published_at')
+    .eq('status', 'published')
+    .gte('published_at', new Date(now - 7 * 86_400_000).toISOString())
+    .lte('published_at', new Date(now - 20 * 3_600_000).toISOString())
+    .order('published_at', { ascending: false })
+    .limit(40);
+  if (!rows?.length) return { checked: 0, indexed: 0, pending: [] };
+  const token = await googleAccessToken(saJson);
+  const results: { slug: string; titulo: string; state: string; ageHours: number; ok: boolean }[] = [];
+  const queue = [...rows];
+  const worker = async () => {
+    for (let row = queue.shift(); row; row = queue.shift()) {
+      const res = await fetch('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inspectionUrl: `https://olhapauta.com.br/pauta/${row.slug}`, siteUrl: GSC_PROPERTY, languageCode: 'pt-BR' }),
+      });
+      const data = await res.json().catch(() => ({})) as { inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string } } };
+      const status = data.inspectionResult?.indexStatusResult;
+      results.push({
+        slug: row.slug, titulo: row.titulo,
+        state: status?.coverageState ?? `erro HTTP ${res.status}`,
+        ageHours: Math.round((now - Date.parse(row.published_at)) / 3_600_000),
+        ok: status?.verdict === 'PASS',
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, worker));
+  return {
+    checked: results.length,
+    indexed: results.filter((r) => r.ok).length,
+    pending: results.filter((r) => !r.ok).sort((a, b) => b.ageHours - a.ageHours).map(({ ok: _ok, ...r }) => r),
+  };
+}

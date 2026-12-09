@@ -3,6 +3,7 @@ import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../..
 import { getRuntimeEnv } from '../../../lib/env';
 import { AI_COVER_CREDIT } from '../../../lib/cover-direction';
 import { money, readersToday, revenueToday } from '../../../lib/revenue';
+import { indexingStatus } from '../../../lib/search-performance';
 
 /**
  * Resumo diário no Telegram (23h30 de Brasília), para acompanhar o OlhaPauta sem abrir o site:
@@ -36,10 +37,22 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   ]);
 
   // Leitores (Analytics) e receita (AdSense): opcionais; uma falha vira uma linha de aviso, não derruba o resumo.
-  const [readers, revenue] = await Promise.all([
+  const [readers, revenue, indexing] = await Promise.all([
     readersToday(locals).catch((e: Error) => e),
     revenueToday(locals).catch((e: Error) => e),
+    indexingStatus(client, locals).catch((e: Error) => e),
   ]);
+  // Indexação: o gargalo de um site novo. Lista as pautas paradas para o "Solicitar indexação" do Search Console.
+  const indexLines: string[] = [];
+  if (indexing instanceof Error) indexLines.push(`⚠️ Indexação: ${indexing.message.slice(0, 160)}`);
+  else if (indexing && indexing.checked) {
+    indexLines.push(`🔎 Indexação no Google: ${indexing.indexed} de ${indexing.checked} pautas de 1 a 7 dias`);
+    const stuck = indexing.pending.slice(0, 5);
+    if (stuck.length) {
+      indexLines.push('Peça indexação no Search Console (Inspeção de URL → Solicitar indexação):');
+      for (const p of stuck) indexLines.push(`• ${p.ageHours}h · ${p.state} · https://olhapauta.com.br/pauta/${p.slug}`);
+    }
+  }
   const mmss = (s: number) => `${Math.floor(s / 60)}min${String(Math.round(s % 60)).padStart(2, '0')}`;
   const moneyLines: string[] = [];
   if (revenue instanceof Error) moneyLines.push(`⚠️ ${revenue.message.slice(0, 160)}`);
@@ -68,6 +81,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     `Piloto: ${count('ok')} agendadas, ${count('draft')} rascunhos, ${count('error')} falhas, ${count('skipped')} puladas`,
     ...(errors.length ? [`Falhas: ${errors.join(' | ').slice(0, 300)}`] : []),
     ...(moneyLines.length ? ['', ...moneyLines] : []),
+    ...(indexLines.length ? ['', ...indexLines] : []),
     '',
     `Google (28 dias): Discover ${sum('google_discover', 'clicks')} cliques / ${sum('google_discover', 'impressions')} impressões · Busca ${sum('google_web', 'clicks')} / ${sum('google_web', 'impressions')} · News ${sum('google_news', 'clicks')}`,
     ...(top.length ? ['Mais clicadas:', ...top.map(([path, c]) => `• ${c} cliques · olhapauta.com.br${path}`)] : []),
