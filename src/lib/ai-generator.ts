@@ -4,9 +4,10 @@ import { parseHTML } from 'linkedom';
 import * as v from 'valibot';
 import { autoLinkInternal } from './auto-links';
 import { COVER_BRIEF_PT, coverPrompt } from './cover-direction';
-import { draftSchema, ensureOpening, ensureSourceLink, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
+import { draftSchema, ensureOpening, ensureSourceLink, findSimilarTitle, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
 import type { PautaPayload } from './editorial-validator';
 import { FORMATOS, type FormatoEditorial } from './editorial-formats';
+import { titleProblems } from './editorial-style';
 import type { TrilhaSlug } from '../data/pautas';
 import {
   assertSafeExternalUrl,
@@ -1024,9 +1025,11 @@ RASCUNHO: ${JSON.stringify(candidate)}`,
 
   let review = await audit(draft);
   let revised = false;
-  // Reescreve quando a revisão bloqueou (até 2 rodadas) ou quando só o estilo pede correção relevante (1 rodada).
+  let titleChoice: { anterior?: string; escolhido?: string; opcoes?: string[]; motivo?: string } = {};
+  // Reescreve (até 2 rodadas) quando a revisão bloqueou, quando o estilo pede correção relevante,
+  // ou, na primeira rodada, quando há qualquer correção de estilo. Uma rodada só é aceita se melhorar o texto.
   const needsRound = (r: typeof review, round: number) =>
-    (r.blockers.length && (r.prioridades.length || r.estilo.length)) || (round === 0 && r.estiloReescrever);
+    (r.blockers.length && (r.prioridades.length || r.estilo.length)) || r.estiloReescrever || (round === 0 && r.estilo.length > 0);
   for (let round = 0; round < 2 && needsRound(review, round) && sources.length; round++) {
     try {
       const revision = await callProvider(settings, `${prompt}
@@ -1049,6 +1052,46 @@ RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
     }
   }
 
+  // Título: gera 5 alternativas e escolhe a com mais chance de clique (dados reais do GSC/Bing quando houver).
+  // A escolhida passa por checagem objetiva e por nova revisão de fatos; se piorar algo, fica o título original.
+  if (sources.length) {
+    try {
+      const bodyText = JSON.stringify([draft.subtitulo, draft.resumo_curto, draft.tldr, draft.conteudo]);
+      const recentTitles = existing.filter((p) => p.public !== false).slice(0, 12).map((p) => p.titulo);
+      const result = await callProviderJson<{ opcoes?: string[]; escolhido?: number; motivo?: string }>(
+        settings,
+        `Você vai titular esta matéria do OlhaPauta para o Google Discover e a Busca.
+Escreva 5 títulos alternativos, com estruturas diferentes entre si (fato + consequência; pergunta concreta; número verificável; cena; contraste). Depois escolha, entre os 5 e o título atual, o que mais provavelmente leva o leitor brasileiro a clicar SEM prometer mais do que o texto entrega.
+Regras: entre 40 e 70 caracteres; sujeito e verbo; nomeie a empresa, o produto ou o órgão quando forem o assunto; nada de "o que muda", "entenda", "saiba", "veja", "confira", "tudo sobre"; sem ponto final; no máximo um dois-pontos; nenhum número, nome ou promessa que não esteja no texto; sem caixa alta nem exclamação.
+Evite repetir a estrutura destes títulos recentes do site: ${JSON.stringify(recentTitles)}
+${input.titleHint ?? ''}
+TÍTULO ATUAL: ${draft.titulo}
+MATÉRIA: ${bodyText.slice(0, 6000)}
+Retorne JSON {"opcoes": [5 títulos], "escolhido": índice 0-4 do melhor, ou -1 para manter o atual, "motivo": "frase curta"}.`,
+        1200,
+        60000,
+        'Você é o editor de títulos do OlhaPauta: precisão primeiro, clique depois. Retorne apenas JSON.'
+      );
+      const options = (result?.opcoes ?? []).filter((t): t is string => typeof t === 'string').map((t) => t.trim().replace(/\s+/g, ' '));
+      const pick = typeof result?.escolhido === 'number' ? result.escolhido : -1;
+      // Ordem de tentativa: o escolhido primeiro, depois os demais (se o escolhido falhar nas checagens).
+      const ordered = pick >= 0 && options[pick] ? [options[pick], ...options.filter((_, i) => i !== pick)] : [];
+      const archive = existing.map((p) => ({ titulo: p.titulo, id: p.slug }));
+      const valid = ordered.find((t) => t !== draft.titulo && !titleProblems(t, bodyText).length && !findSimilarTitle(t, archive));
+      if (valid) {
+        const candidate = { ...draft, titulo: valid };
+        const titleReview = await audit(candidate);
+        if (titleReview.blockers.length <= review.blockers.length && titleReview.evidence.some((item) => item.confirmed)) {
+          titleChoice = { anterior: draft.titulo, escolhido: valid, opcoes: options, motivo: result?.motivo ?? '' };
+          draft = candidate;
+          review = titleReview;
+        }
+      }
+    } catch (e) {
+      console.error('[titulo] etapa de títulos falhou:', (e as Error).message);
+    }
+  }
+
   // Linkagem interna automática: toda pauta gerada sai com pelo menos 2 links para pautas públicas do acervo.
   const linking = autoLinkInternal(draft.conteudo, {
     titulo: draft.titulo,
@@ -1058,7 +1101,7 @@ RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
   });
   draft = { ...draft, conteudo: linking.conteudo };
 
-  return { draft, webSearchUsed, review: { ...review, revised, internalLinks: linking.added.length } };
+  return { draft, webSearchUsed, review: { ...review, revised, internalLinks: linking.added.length, titulo: titleChoice } };
 }
 
 function base64ToUint8Array(base64: string): Uint8Array {

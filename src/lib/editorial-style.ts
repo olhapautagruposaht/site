@@ -49,7 +49,7 @@ export const AI_TICS: TicRule[] = [
   { label: '"isso importa"', pattern: w('isso importa') },
 ];
 
-const TITLE_FORMULAS = /(?<![\p{L}])(o que muda|entenda|saiba (?:como|mais|tudo)|tudo (?:o que|sobre)|veja (?:como|o que)|o que você precisa saber|confira)(?![\p{L}])/iu;
+export const TITLE_FORMULAS = /(?<![\p{L}])(o que muda|entenda|saiba (?:como|mais|tudo)|tudo (?:o que|sobre)|veja (?:como|o que)|o que você precisa saber|confira)(?![\p{L}])/iu;
 const READER_OPENING = /^\s*(se você|quem\s)/iu;
 
 const words = (text: string) => text.replace(/\]\([^)]+\)/g, ']').split(/\s+/).filter(Boolean).length;
@@ -126,4 +126,23 @@ export function checkEditorialStyle(draft: Partial<PautaPayload>): StyleReport {
   }
 
   return { fixes, blockers, tics, ticCount, needsRewrite: serious || blockers.length > 0 };
+}
+
+/**
+ * Problemas objetivos de um título candidato (usado na etapa que gera e escolhe entre 5 títulos).
+ * `bodyText` é o texto da matéria: números do título precisam aparecer nele, para o título não prometer o que o texto não sustenta.
+ */
+export function titleProblems(title: string, bodyText: string): string[] {
+  const problems: string[] = [];
+  const t = title.trim();
+  if (t.length < 35) problems.push('curto demais');
+  if (t.length > 75) problems.push('longo demais');
+  if (TITLE_FORMULAS.test(t)) problems.push('usa fórmula');
+  if (/[.]\s*$/.test(t)) problems.push('termina com ponto');
+  if ((t.match(/:/g) ?? []).length > 1) problems.push('mais de um dois-pontos');
+  if (AI_TICS.some((rule) => new RegExp(rule.pattern.source, 'iu').test(t))) problems.push('tique de texto automático');
+  const body = bodyText.replace(/\s+/g, ' ');
+  const numbers = t.match(/\d+(?:[.,]\d+)*/g) ?? [];
+  if (numbers.some((n) => !body.includes(n))) problems.push('número que não está no texto');
+  return problems;
 }
