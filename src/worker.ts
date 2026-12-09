@@ -4,6 +4,7 @@
  * (sem sair para a internet), com uma das chaves admin do ambiente.
  */
 import astro from '@astrojs/cloudflare/entrypoints/server';
+import { withEdgeCache } from './lib/edge-cache';
 
 type KV = { get(key: string): Promise<string | null>; put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void> };
 type Env = Record<string, unknown> & {
@@ -73,7 +74,10 @@ async function call(env: Env, ctx: Ctx, path: string): Promise<void> {
 }
 
 export default {
-  fetch: astro.fetch,
+  // Páginas públicas passam pelo cache de borda (src/lib/edge-cache.ts); admin e API vão direto ao Astro.
+  fetch(request: Request, env: Env, ctx: Ctx) {
+    return withEdgeCache(request, ctx, (req) => astro.fetch(req, env as never, ctx as never));
+  },
   async scheduled(event: { scheduledTime: number }, env: Env, ctx: Ctx) {
     const d = new Date(event.scheduledTime);
     const m = d.getUTCMinutes();

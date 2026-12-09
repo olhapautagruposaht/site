@@ -1,10 +1,10 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { fetchPublishedPautas } from '../../lib/supabase';
+import { fetchPautaList } from '../../lib/supabase';
 import { AUTHOR_BIOS, AUTHOR_PROFILES, SITE_URL, slugifyAuthor, ogImageForTrilha } from '../../data/site';
 
 const { slug } = Astro.params;
-const all = await fetchPublishedPautas();
+const all = await fetchPautaList({ limit: 300 });
 const pautas = all.filter((p) => slugifyAuthor(p.autor.nome) === slug);
 
 if (!slug || pautas.length === 0) {

@@ -2,7 +2,6 @@
 import { ClientRouter } from 'astro:transitions';
 import '../styles/global.css';
 import { TRILHAS } from '../data/pautas';
-import { fetchPublishedPautas } from '../lib/supabase';
 import CookieBanner from '../components/CookieBanner.astro';
 
 interface Props {
@@ -46,13 +45,6 @@ const logoDarkUrl = '/images/logo-olhapauta-dark.webp';
 const adsenseClient = import.meta.env.PUBLIC_ADSENSE_CLIENT || 'ca-pub-3585760052661264';
 const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
 
-const allPublishedPautas = await fetchPublishedPautas();
-const searchIndex = allPublishedPautas.map((p) => ({
-  titulo: p.titulo,
-  trilha: p.trilhaLabel,
-  slug: p.slug,
-  data: p.dataPublicacao,
-}));
 ---
 
 <!doctype html>
@@ -477,7 +469,7 @@ const searchIndex = allPublishedPautas.map((p) => ({
       });
     </script>
 
-    <script is:inline define:vars={{ searchIndex }}>
+    <script is:inline>
       (() => {
         let hideTimer = null;
 
@@ -522,12 +514,29 @@ const searchIndex = allPublishedPautas.map((p) => ({
         if (!modal || modal.dataset.bound) return;
         modal.dataset.bound = '1';
 
+        // Índice da busca: baixado uma vez, quando a busca é aberta (não vai mais embutido no HTML).
+        let searchIndex = null;
+        let searchIndexLoading = null;
+        const loadSearchIndex = () => {
+          if (searchIndex) return Promise.resolve(searchIndex);
+          searchIndexLoading = searchIndexLoading || fetch('/search-index.json')
+            .then((r) => (r.ok ? r.json() : []))
+            .catch(() => [])
+            .then((list) => { searchIndex = Array.isArray(list) ? list : []; return searchIndex; });
+          return searchIndexLoading;
+        };
+
         const renderResults = (query = '') => {
           if (!resultsEl) return;
+          if (!searchIndex) {
+            resultsEl.innerHTML = '<p class="p-4 text-sm text-[var(--color-ink-subtle)]">Carregando pautas…</p>';
+            loadSearchIndex().then(() => renderResults(input ? input.value : query));
+            return;
+          }
           const q = query.trim().toLowerCase();
           const filtered = q
-            ? searchIndex.filter((item) => item.titulo.toLowerCase().includes(q) || item.trilha.toLowerCase().includes(q))
-            : searchIndex;
+            ? searchIndex.filter((item) => item.titulo.toLowerCase().includes(q) || item.trilha.toLowerCase().includes(q)).slice(0, 40)
+            : searchIndex.slice(0, 20);
 
           if (filtered.length === 0) {
             resultsEl.innerHTML = '<p class="p-4 text-sm text-[var(--color-ink-subtle)]">Nenhuma pauta encontrada.</p>';

@@ -10,5 +10,7 @@ export default defineConfig({
   }),
   vite: {
     plugins: [tailwindcss()],
+    // Versão do build: entra na chave do cache de borda, então cada deploy começa com cache limpo.
+    define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
   },
 });

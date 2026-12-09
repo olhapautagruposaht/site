@@ -3,7 +3,7 @@ import { imageSrcset } from '../../lib/image-variants';
 import { ogImageForTrilha } from '../../data/site';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { TRILHAS } from '../../data/pautas';
-import { fetchPublishedPautas } from '../../lib/supabase';
+import { fetchPautaList } from '../../lib/supabase';
 
 const { slug } = Astro.params;
 const categoria = TRILHAS.find((t) => t.slug === slug);
@@ -13,8 +13,7 @@ if (!categoria) {
   return Astro.rewrite('/404');
 }
 
-const allPautas = await fetchPublishedPautas();
-const pautas = allPautas.filter((p) => p.trilha === categoria.slug);
+const pautas = await fetchPautaList({ trilha: categoria.slug, limit: 60 });
 
 Astro.response.headers.set(
   'Cache-Control',

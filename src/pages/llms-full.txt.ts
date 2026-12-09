@@ -20,7 +20,7 @@ const renderSection = (s: PautaSection): string[] => {
 };
 
 export const GET: APIRoute = async () => {
-  const pautas = await fetchPublishedPautas();
+  const pautas = await fetchPublishedPautas(50);
   const lines: string[] = [
     '# OlhaPauta (texto completo)',
     '',

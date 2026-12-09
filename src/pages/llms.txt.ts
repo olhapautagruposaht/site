@@ -1,9 +1,9 @@
 import type { APIRoute } from 'astro';
 import { TRILHAS } from '../data/pautas';
-import { fetchPublishedPautas } from '../lib/supabase';
+import { fetchPautaList } from '../lib/supabase';
 
 export const GET: APIRoute = async () => {
-  const pautas = await fetchPublishedPautas();
+  const pautas = await fetchPautaList({ limit: 300 });
   const lines = [
     '# OlhaPauta',
     '',

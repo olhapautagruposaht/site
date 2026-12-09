@@ -2,19 +2,19 @@
 import { imageSrcset } from '../../lib/image-variants';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { TRILHAS } from '../../data/pautas';
-import { fetchPublishedPautas } from '../../lib/supabase';
+import { fetchPautaPage } from '../../lib/supabase';
 
 const currentPage = Math.max(1, Number(Astro.params.page ?? 2));
 if (Number.isNaN(currentPage) || currentPage === 1) {
   return Astro.redirect('/', 301);
 }
 
-const allPautas = await fetchPublishedPautas();
 const perPage = 12;
-const totalPages = Math.max(2, Math.ceil(allPautas.length / perPage));
 const start = (currentPage - 1) * perPage;
-const slice = allPautas.slice(start, start + perPage);
-const pagePautas = slice.length > 0 ? slice : [...allPautas].reverse();
+const { items: slice, total } = await fetchPautaPage({ limit: perPage, offset: start });
+const totalPages = Math.max(2, Math.ceil(total / perPage));
+// Página além do fim: mostra as mais antigas, como antes.
+const pagePautas = slice.length > 0 ? slice : (await fetchPautaPage({ limit: perPage, offset: Math.max(0, total - perPage) })).items.reverse();
 
 Astro.response.headers.set(
   'Cache-Control',

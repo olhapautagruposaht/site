@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { TRILHAS } from '../data/pautas';
 import { slugifyAuthor } from '../data/site';
-import { fetchPublishedPautas } from '../lib/supabase';
+import { fetchPautaList } from '../lib/supabase';
 
 const escapeXml = (str: string) =>
   str
@@ -12,7 +12,7 @@ const escapeXml = (str: string) =>
     .replace(/'/g, '&apos;');
 
 export const GET: APIRoute = async () => {
-  const pautas = await fetchPublishedPautas();
+  const pautas = await fetchPautaList({ limit: 1000 });
   const base = 'https://olhapauta.com.br';
 
   const activeTrilhas = new Set(pautas.map((p) => p.trilha));

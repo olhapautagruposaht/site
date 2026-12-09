@@ -3,23 +3,23 @@ import { PAUTA_REDIRECTS } from '../../data/redirects';
 import { imageSrcset } from '../../lib/image-variants';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
-import { fetchPublishedPautas } from '../../lib/supabase';
+import { fetchPautaBySlug, fetchPautaList } from '../../lib/supabase';
 import { SITE_URL, SOCIAL_PROFILES, AUTHOR_PROFILES, slugifyAuthor } from '../../data/site';
 import { editorialHref, editorialLinks } from '../../lib/editorial-links';
 import { rankRelated } from '../../lib/related';
 
 const { slug } = Astro.params;
-const allPautas = await fetchPublishedPautas();
-const currentIndex = allPautas.findIndex((p) => p.slug === slug);
+// Só a pauta pedida vem com texto; as candidatas a relacionadas vêm da lista leve (sem texto).
+const [found, candidates] = await Promise.all([slug ? fetchPautaBySlug(slug) : Promise.resolve(null), fetchPautaList({ limit: 200 })]);
 
-if (currentIndex === -1) {
+if (!found) {
   const target = slug ? PAUTA_REDIRECTS[slug] : undefined;
   if (target) return Astro.redirect(`/pauta/${target}`, 301);
   Astro.response.status = 404;
   return Astro.rewrite('/404');
 }
 
-const pauta = allPautas[currentIndex];
+const pauta = found;
 const firstSection = pauta.conteudo[0];
 const opening = firstSection && !firstSection.heading && !firstSection.image &&
   !firstSection.subsections?.length && !firstSection.quote && !firstSection.callout && !firstSection.bullets?.length
@@ -41,7 +41,7 @@ sectionWords.forEach((words, index) => {
   }
 });
 // Próxima pauta e relacionadas por afinidade de assunto (tags, editoria, título), não pela ordem cronológica.
-const ranked = rankRelated(pauta, allPautas);
+const ranked = rankRelated(pauta, candidates);
 const nextPauta = ranked[0] ?? null;
 const relatedPautas = ranked.slice(1, 3);
 const inlineReadMore = ranked.find((p) => p.trilha === pauta.trilha) || nextPauta;

@@ -3,20 +3,22 @@ import { imageSrcset, imageVariant } from '../lib/image-variants';
 import { SOCIAL_PROFILES } from '../data/site';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { TRILHAS } from '../data/pautas';
-import { fetchPublishedPautas } from '../lib/supabase';
+import { fetchPautaPage } from '../lib/supabase';
 
-const allPautas = await fetchPublishedPautas();
+// A home mostra as 40 mais recentes; o resto fica em /pagina/N e nas editorias.
+const { items: allPautas, total: totalPautas } = await fetchPautaPage({ limit: 40 });
 const heroPauta = allPautas.find((p) => p.destaque) ?? allPautas[0];
 const remaining = allPautas.filter((p) => p.slug !== heroPauta.slug);
 const featuredPair = remaining.slice(0, 2);
 const featuredTrio = remaining.slice(2, 5);
 // Pautas já exibidas nos destaques não se repetem na lista (voltam só quando o leitor filtra por editoria).
 const featuredSlugs = new Set([heroPauta, ...featuredPair, ...featuredTrio].map((p) => p.slug));
-const moreCount = allPautas.length - featuredSlugs.size;
+const moreCount = totalPautas - featuredSlugs.size;
 
+// Cache de borda curto na home: pauta agendada que entra no ar aparece em até ~1 min.
 Astro.response.headers.set(
   'Cache-Control',
-  'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+  'public, max-age=60, s-maxage=60, stale-while-revalidate=600'
 );
 
 const formatFullDate = (iso: string) =>

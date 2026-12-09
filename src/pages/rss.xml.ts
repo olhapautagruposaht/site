@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { fetchPublishedPautas } from '../lib/supabase';
+import { fetchPautaList } from '../lib/supabase';
 
 const escapeXml = (str: string) =>
   str
@@ -10,7 +10,7 @@ const escapeXml = (str: string) =>
     .replace(/'/g, '&apos;');
 
 export const GET: APIRoute = async () => {
-  const pautas = await fetchPublishedPautas();
+  const pautas = await fetchPautaList({ limit: 50 });
   const items = pautas
     .map((p) => {
       const url = `https://olhapauta.com.br/pauta/${p.slug}`;

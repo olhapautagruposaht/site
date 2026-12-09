@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { fetchPublishedPautas } from '../lib/supabase';
+import { fetchPautaList } from '../lib/supabase';
 
 const escapeXml = (str: string) =>
   str
@@ -11,7 +11,7 @@ const escapeXml = (str: string) =>
 
 // Google News Sitemap: apenas pautas publicadas nas últimas 48 horas (máx. 1000)
 export const GET: APIRoute = async () => {
-  const pautas = await fetchPublishedPautas();
+  const pautas = await fetchPautaList({ limit: 200 });
   const cutoff = Date.now() - 48 * 60 * 60 * 1000;
   const recent = pautas
     .filter((p) => new Date(p.dataISO).getTime() >= cutoff)

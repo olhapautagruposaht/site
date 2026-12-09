@@ -75,7 +75,8 @@ function mapRowToPauta(row: PautaRow): Pauta {
   };
 }
 
-export async function fetchPublishedPautas(): Promise<Pauta[]> {
+/** Pautas completas (com texto). Só para feeds que precisam do texto; páginas usam fetchPautaList. */
+export async function fetchPublishedPautas(limit = 100): Promise<Pauta[]> {
   if (!supabase) return PAUTAS;
 
   const nowIso = new Date().toISOString();
@@ -84,7 +85,8 @@ export async function fetchPublishedPautas(): Promise<Pauta[]> {
     .select('*')
     .eq('status', 'published')
     .lte('published_at', nowIso)
-    .order('published_at', { ascending: false });
+    .order('published_at', { ascending: false })
+    .limit(limit);
 
   if (error || !data || data.length === 0) {
     return PAUTAS;
@@ -93,7 +95,75 @@ export async function fetchPublishedPautas(): Promise<Pauta[]> {
   return (data as PautaRow[]).map(mapRowToPauta);
 }
 
-export async function fetchPautasByTrilha(trilha: TrilhaSlug): Promise<Pauta[]> {
-  const all = await fetchPublishedPautas();
-  return all.filter((p) => p.trilha === trilha);
+/**
+ * Colunas das listas (home, editorias, paginação, relacionadas, busca, sitemaps): tudo menos o texto da pauta.
+ * As listas não baixam mais `conteudo` e `faqs`, que são a maior parte do peso de cada linha.
+ */
+const LIST_COLUMNS =
+  'numero, slug, trilha, trilha_label, titulo, subtitulo, resumo_curto, published_at, created_at, updated_at, tempo_leitura, autor_nome, autor_cargo, imagem_url, imagem_alt, imagem_credito, tags, destaque';
+
+// Memória curta por isolate do Worker: o layout e a página pedem a mesma lista na mesma visita.
+const LIST_MEMO_MS = 20_000;
+const listMemo = new Map<string, { at: number; value: Promise<{ items: Pauta[]; total: number }> }>();
+
+export interface PautaListOptions {
+  limit?: number;
+  offset?: number;
+  trilha?: TrilhaSlug;
+}
+
+/** Lista leve de pautas publicadas e já no ar, da mais nova para a mais antiga, com o total para paginação. */
+export async function fetchPautaPage(opts: PautaListOptions = {}): Promise<{ items: Pauta[]; total: number }> {
+  const limit = Math.min(Math.max(opts.limit ?? 60, 1), 1000);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  if (!supabase) {
+    const all = PAUTAS.filter((p) => !opts.trilha || p.trilha === opts.trilha);
+    return { items: all.slice(offset, offset + limit), total: all.length };
+  }
+  const memoKey = `${limit}:${offset}:${opts.trilha ?? ''}`;
+  const cached = listMemo.get(memoKey);
+  if (cached && Date.now() - cached.at < LIST_MEMO_MS) return cached.value;
+
+  const value = (async () => {
+    let query = supabase!
+      .from('pautas')
+      .select(LIST_COLUMNS, { count: 'exact' })
+      .eq('status', 'published')
+      .lte('published_at', new Date().toISOString())
+      .order('published_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+    if (opts.trilha) query = query.eq('trilha', opts.trilha);
+    const { data, error, count } = await query;
+    if (error || !data) {
+      listMemo.delete(memoKey);
+      const all = PAUTAS.filter((p) => !opts.trilha || p.trilha === opts.trilha);
+      return { items: all.slice(offset, offset + limit), total: all.length };
+    }
+    return { items: (data as unknown as PautaRow[]).map(mapRowToPauta), total: count ?? data.length };
+  })();
+  listMemo.set(memoKey, { at: Date.now(), value });
+  if (listMemo.size > 50) listMemo.delete(listMemo.keys().next().value!);
+  return value;
+}
+
+export async function fetchPautaList(opts: PautaListOptions = {}): Promise<Pauta[]> {
+  return (await fetchPautaPage(opts)).items;
+}
+
+/** Uma pauta completa (com texto), só se publicada e já no ar. */
+export async function fetchPautaBySlug(slug: string): Promise<Pauta | null> {
+  if (!supabase) return PAUTAS.find((p) => p.slug === slug) ?? null;
+  const { data, error } = await supabase
+    .from('pautas')
+    .select('*')
+    .eq('status', 'published')
+    .eq('slug', slug)
+    .lte('published_at', new Date().toISOString())
+    .maybeSingle();
+  if (error) return PAUTAS.find((p) => p.slug === slug) ?? null;
+  return data ? mapRowToPauta(data as PautaRow) : null;
+}
+
+export async function fetchPautasByTrilha(trilha: TrilhaSlug, limit = 60): Promise<Pauta[]> {
+  return fetchPautaList({ trilha, limit });
 }
