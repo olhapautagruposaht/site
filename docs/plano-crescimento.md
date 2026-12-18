@@ -9,9 +9,9 @@ Escrito em 18/12/2026. Para executar numa próxima sessão, peça: "execute o pl
 - Anúncio pago para levar gente às matérias dá prejuízo com AdSense (custa de 10 a 30 vezes o que rende). Só faz sentido com verba pequena para ganhar seguidor em canal próprio.
 - Restrição: custo zero de infraestrutura. O servidor Linux (CasaOS) fica sempre ligado e pode rodar tarefas pesadas.
 
-## 1. Vídeo narrado automático no Instagram (maior alavanca)
+## 1. Vídeo narrado automático no Instagram, Facebook e X (maior alavanca)
 
-Objetivo: as 2 ou 3 melhores pautas do dia viram Reels de 30 a 45 segundos, narrados em português, postados sozinhos.
+Objetivo: cada pauta boa que sai no site vira um vídeo vertical de 30 a 45 segundos, narrado em português, com storytelling e gancho forte nos 2 primeiros segundos, postado sozinho no Instagram (Reels), no Facebook (Reels da Página) e, se o limite grátis permitir, no X.
 
 Fluxo, todo neste servidor, por cron (ex.: 3 vezes ao dia):
 
@@ -20,7 +20,12 @@ Fluxo, todo neste servidor, por cron (ex.: 3 vezes ao dia):
 3. **Narração grátis**: Piper TTS (open source, roda na CPU, voz pt_BR como "faber"). Instalar uma vez no servidor; gera o áudio em segundos.
 4. **Vídeo**: ffmpeg em 1080x1920 com a capa da pauta (recorte vertical e zoom lento), legenda grande palavra a palavra (ASS) sincronizada com a narração, marca OlhaPauta e trilha de fundo baixa (biblioteca livre de direitos).
 5. **Hospedagem temporária**: subir o MP4 no Storage do Supabase (bucket público) só até o Instagram baixar, e apagar depois (o plano grátis tem 1 GB).
-6. **Publicar**: Instagram Graph API (grátis). `POST /{ig-user-id}/media` com `media_type=REELS`, `video_url`, `caption` (título, 3 linhas e hashtags) e depois `/{ig-user-id}/media_publish` quando o status ficar `FINISHED`. O mesmo vídeo pode ir para YouTube Shorts (API grátis) e TikTok (API com aprovação).
+6. **Publicar** (Instagram e Facebook usam o mesmo app e o mesmo token da Meta; X à parte):
+   - Instagram: Graph API (grátis). `POST /{ig-user-id}/media` com `media_type=REELS`, `video_url`, `caption` (título, 3 linhas e hashtags) e depois `/{ig-user-id}/media_publish` quando o status ficar `FINISHED`.
+   - Facebook: Reels da Página pela Graph API (`/{page-id}/video_reels`, upload em 3 etapas: start, upload, finish), com a mesma legenda.
+   - X: API oficial no plano grátis permite postar (só escrita, com limite mensal baixo; conferir o limite atual antes). Subir o vídeo pelo upload de mídia e postar com o link da pauta. Sem raspagem.
+   - Depois: YouTube Shorts (API grátis) e TikTok (API com aprovação).
+7. **Roteiro com storytelling**: gancho (cena ou consequência que surpreende) → o fato → o que muda para você → convite para a matéria. Mesmas regras de voz humana do site (docs: src/lib/ai-generator.ts, bloco VOZ HUMANA E RETENÇÃO).
 
 Pré-requisitos do dono:
 - Conta do Instagram do OlhaPauta como Profissional (Criador ou Empresa), ligada a uma Página do Facebook.
@@ -39,7 +44,8 @@ Funciona, mas só feito por pessoa e com valor:
 ## 3. Já feito ou em andamento
 
 - Títulos curtos, sem pauta repetida, mais fontes no radar, 12 pautas por dia (18/12).
-- Alerta no navegador (Web Push) e Core Web Vitals no GA4: implementado pelo Codex em 18/12, aguardando revisão e deploy.
+- Alerta no navegador (Web Push) e Core Web Vitals no GA4: no ar desde 18/12.
+- Voz humana e gancho forte no gerador (skill blader/humanizer adaptada) e reescrita das pautas antigas pelo Codex (18/12).
 
 ## 4. Depois
 

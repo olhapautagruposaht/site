@@ -1,7 +1,9 @@
 <div data-push-opt-in hidden class="mt-5 text-center">
+  <p class="mb-2 text-sm text-black/70">Quer saber das novidades de IA antes de todo mundo? A gente te avisa por aqui.</p>
   <button type="button" class="cursor-pointer rounded-full border border-[#D92B2B] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#D92B2B] hover:bg-[#D92B2B] hover:text-white disabled:opacity-60">
-    Receber alertas de IA no navegador
+    Quero receber as novidades do OlhaPauta
   </button>
+  <p class="mt-1.5 text-xs text-black/50">Só quando sair algo que vale o seu tempo. Você desliga quando quiser.</p>
   <p role="status" class="mt-2 text-sm"></p>
 </div>
 
@@ -37,11 +39,11 @@
         });
         if (!result.ok) throw new Error('Falha na inscrição');
         button.hidden = true;
-        status.textContent = 'Alertas ativados neste navegador.';
+        status.textContent = 'Pronto! Você vai receber nossas novidades por aqui.';
       } catch {
         await subscription?.unsubscribe().catch(() => false);
         box.hidden = Notification.permission === 'denied';
-        status.textContent = 'Não foi possível ativar os alertas. Tente novamente.';
+        status.textContent = 'Não deu certo agora. Quer tentar de novo?';
       } finally {
         button.disabled = false;
       }
