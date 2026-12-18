@@ -2,6 +2,7 @@
 import { PAUTA_REDIRECTS } from '../../data/redirects';
 import { coverImageSet, imageSrcset } from '../../lib/image-variants';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import PushOptIn from '../../components/PushOptIn.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { fetchPautaBySlug, fetchPautaList } from '../../lib/supabase';
 import { SITE_URL, SOCIAL_PROFILES, AUTHOR_PROFILES, ORGANIZATION_AUTHORS, slugifyAuthor } from '../../data/site';
@@ -781,6 +782,8 @@ const jsonLd = {
           <a href="https://www.google.com/preferences/source?q=olhapauta.com.br" target="_blank" rel="noopener" onclick="window.gtag && window.gtag('event', 'preferred_source_click', { location: 'pauta_fim' })" class="font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] underline underline-offset-4">Marque o OlhaPauta como fonte preferida</a>.
         </p>
       </section>
+
+      <PushOptIn />
 
       <!-- Primary Next Pauta Card (only when there are 2+ pautas) -->
       {nextPauta && (

@@ -21,6 +21,10 @@ const w = (body: string) => new RegExp(`(?<![\\p{L}])(?:${body})(?![\\p{L}])`, '
 export const AI_TICS: TicRule[] = [
   { label: '"vale checar/lembrar/conferir/destacar"', pattern: w('vale (?:a pena )?(?:checar|lembrar|conferir|destacar|ressaltar|notar|observar|dizer|mencionar|acompanhar)') },
   { label: '"na prática"', pattern: w('na prática') },
+  { label: '"procurada, a empresa" (apuração não documentada)', pattern: w('(?:procurad[ao]s?|a reportagem não localizou)') },
+  { label: '"reacende o debate"', pattern: w('reacend(?:e|eu|em)(?: a| o)? (?:debate|discussão|pressão)') },
+  { label: '"especialistas apontam"', pattern: w('especialistas (?:apontam|avaliam|alertam|dizem)') },
+  { label: '"divisor de águas" / "marco"', pattern: w('(?:divisor de águas|um marco)') },
   { label: '"ecossistema"', pattern: w('ecossistemas?') },
   { label: '"o recado"', pattern: w('o recado') },
   { label: '"reforça"', pattern: w('reforça(?:m)?') },

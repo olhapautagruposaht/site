@@ -2,6 +2,7 @@
 import { imageSrcset, imageVariant } from '../lib/image-variants';
 import { SOCIAL_PROFILES } from '../data/site';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import PushOptIn from '../components/PushOptIn.astro';
 import { TRILHAS } from '../data/pautas';
 import { fetchPautaPage } from '../lib/supabase';
 
@@ -282,6 +283,7 @@ const homeJsonLd = {
           </form>
         </div>
       </aside>
+      <PushOptIn />
     </section>
   </div>
 

@@ -211,6 +211,35 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
         </script>
       </>
     )}
+    <script>
+      const analytics = window as Window & { gtag?: (command: 'event', name: string, data: Record<string, unknown>) => void };
+      const isAdmin = () => /^\/admin(?:\/|$)/.test(location.pathname);
+      const pagePath = location.pathname;
+      async function measureVitals() {
+        if (isAdmin() || typeof analytics.gtag !== 'function') return;
+        const { onLCP, onCLS, onINP, onFCP, onTTFB } = await import('web-vitals');
+        // As métricas acompanham o documento, inclusive durante navegações do ClientRouter.
+        function report(metric: import('web-vitals').Metric) {
+          if (isAdmin()) return;
+          analytics.gtag?.('event', metric.name, {
+            value: Math.round(metric.value * (metric.name === 'CLS' ? 1000 : 1)),
+            metric_id: metric.id,
+            metric_value: metric.value,
+            metric_delta: metric.delta,
+            metric_rating: metric.rating,
+            page_path: pagePath,
+          });
+        }
+        onLCP(report);
+        onCLS(report);
+        onINP(report);
+        onFCP(report);
+        onTTFB(report);
+      }
+      const start = () => { void measureVitals().catch(() => {}); };
+      if (document.readyState === 'complete') start();
+      else window.addEventListener('load', start, { once: true });
+    </script>
   </head>
 
   <body class="min-h-screen bg-[var(--color-paper)] text-[var(--color-ink)] dark:bg-[var(--color-dark-paper)] dark:text-[var(--color-dark-ink)] transition-colors duration-200">

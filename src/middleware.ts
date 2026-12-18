@@ -10,6 +10,7 @@ import { LEGACY_REDIRECTS, isLegacyPath, normalizePath } from './data/legacy-url
 export const onRequest = defineMiddleware(async (context, next) => {
   // Guarda o caminho pedido: rotas que fazem Astro.rewrite('/404') mudam context.url durante o next().
   const requestedPath = context.url.pathname;
+  if (requestedPath === '/api' || requestedPath.startsWith('/api/')) return next();
   const target = LEGACY_REDIRECTS[normalizePath(requestedPath)];
   if (target) return context.redirect(target, 301);
 

@@ -27,12 +27,13 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
   const today = brtDayBounds(0);
   const tomorrow = brtDayBounds(1);
-  const [published, scheduled, runs, perf, subs, oldCovers] = await Promise.all([
+  const [published, scheduled, runs, perf, subs, pushSubs, oldCovers] = await Promise.all([
     client.from('pautas').select('titulo, slug').eq('status', 'published').gte('published_at', today.start).lt('published_at', today.end).lte('published_at', new Date().toISOString()),
     client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').gte('published_at', tomorrow.start).lt('published_at', tomorrow.end),
     client.from('autopilot_runs').select('status, message').eq('run_date', today.key),
     client.from('search_performance').select('source, path, clicks, impressions').like('path', '/pauta/%').order('clicks', { ascending: false }).limit(200),
     client.from('newsletter_subscribers').select('id', { count: 'exact', head: true }).gte('created_at', today.start),
+    client.from('push_subscriptions').select('endpoint', { count: 'exact', head: true }),
     client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').neq('imagem_credito', AI_COVER_CREDIT),
   ]);
 
@@ -87,6 +88,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     ...(top.length ? ['Mais clicadas:', ...top.map(([path, c]) => `• ${c} cliques · olhapauta.com.br${path}`)] : []),
     '',
     `Novos assinantes hoje: ${subs.count ?? 0}`,
+    `Inscritos no alerta do navegador: ${pushSubs.count ?? "indisponível"}`,
     ...((oldCovers.count ?? 0) > 0 ? [`Capas antigas na fila de troca: ${oldCovers.count}`] : []),
   ];
   // Bloco pronto para colar no canal do WhatsApp (que não tem API oficial para envio automático).

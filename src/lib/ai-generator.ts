@@ -75,7 +75,7 @@ REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
 6. Estrutura para Google Discover, Google Search, AIO (AI Overviews) e GEO (ChatGPT/Perplexity):
    - Antes de escrever, considere três ângulos: consequência para o leitor, tarefa concreta e descoberta contraintuitiva. Escolha o que tiver maior relevância e melhor evidência. Não inclua essa deliberação no JSON.
    - Título (H1): frase direta de 55 a 90 caracteres com UMA ideia: o fato ou a consequência que mais importa para o leitor brasileiro. Estrutura: quem (empresa, produto, órgão ou grupo de pessoas, nomeado) + verbo forte + o dado mais concreto da apuração (número, valor em R$, data, lugar, prazo) ou a consequência prática. Nunca junte dois fatos, dois estudos ou duas fontes no mesmo título: o molde "X mostra N%, mas Y aponta Z" é proibido; o contraste e os outros números vão no subtítulo e no texto. No máximo um número no título. Exemplo de forma (não de conteúdo): "Pix vai devolver dinheiro enviado por engano a partir de março". Use números só com evidência. Proibido usar fórmulas ("o que muda", "entenda", "saiba como", "veja", "tudo sobre", "confira"), terminar com ponto final ou usar mais de um dois-pontos. Prefira frase direta a "assunto: complemento". Pergunta só quando for a dúvida real do leitor ("Como a ANPD vai fiscalizar...?").
-   - H2: escreva os intertítulos como a pergunta ou a tarefa do leitor ("Quem já pode usar", "Quanto custa no Brasil", "Como conferir se a sua conta foi afetada", "O que acontece se você não atualizar"), não como rótulos genéricos.
+   - H2: escreva os intertítulos como a pergunta ou a tarefa do leitor, específicos desta história e com os nomes dela (ex.: "Como a BBC fez o Gemini responder", "Quanto o Claude Pro custa em reais"). Nunca use um intertítulo genérico que caberia em qualquer matéria; "Quem já pode usar" só quando a matéria tratar de disponibilidade.
    - Subtítulo: acrescente contexto, condição ou limite que ajude o leitor a entender a promessa do título. Entre 100 e 155 caracteres, porque ele vira a meta description e o Google corta acima de 160.
    - Resumo curto: 1 a 2 frases claras para cards.
    - TL;DR ("O que você precisa saber"): exatamente 3 pontos objetivos.
@@ -87,6 +87,13 @@ REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
    - Antes de retornar, confira se título, subtítulo, resumo e abertura entregam a mesma promessa e se a evidência permite cada afirmação. Retire afirmações que não consegue sustentar.
    - Tags: 4 tags curtas em CAIXA ALTA.
    - imagem_alt: Descrição acessível em pt-BR da capa ideal, que também orienta a geração da imagem. ${COVER_BRIEF_PT} Descreva a cena concreta: quem aparece, o que faz, onde está e a emoção.
+7. VOZ HUMANA E RETENÇÃO (o leitor decide nos 3 primeiros segundos se fica):
+   - Abertura: a primeira frase é o fato mais forte contado como consequência ou cena concreta (quem fez o quê, com o detalhe que surpreende). A segunda frase é curta e diz por que isso importa para quem lê. Nada de contexto, data ou histórico antes do fato.
+   - Ritmo de gente: alterne frases curtas (4 a 8 palavras) com frases médias. Cada seção tem pelo menos uma frase curta. Parágrafos de 1 a 3 frases, com tamanhos variados; nunca três parágrafos seguidos do mesmo tamanho nem começando do mesmo jeito.
+   - Fale com o leitor ("você") quando a informação for útil para ele; explique termo técnico na primeira vez, numa frase simples.
+   - Cada seção termina com a informação que puxa a próxima (uma dúvida concreta que a seção seguinte responde), sem suspense falso.
+   - Proibido o texto encenado de IA: "não é X, é Y"; trio de adjetivos ou de itens forçado; frase de efeito no fim do parágrafo; importância inflada ("marco", "divisor de águas", "reacende o debate", "cenário"); autoridade vaga ("especialistas apontam", "analistas avaliam") sem nome; repetir no primeiro parágrafo da seção o que o intertítulo já disse; frases sobre o próprio texto ("nesta matéria", "a seguir, veja").
+   - Não finja apuração própria: só escreva "procurada", "a reportagem não localizou" ou "em contato com o OlhaPauta" se o material fornecido documentar esse contato. Atribua à fonte ("segundo a BBC").
 
 RETORNE APENAS UM OBJETO JSON VÁLIDO (sem markdown, sem \`\`\`json) neste formato exato:
 {

@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
 
 import { notifyIndexNow, pautaUrl } from '../../../lib/indexnow';
+import { dispatchPush } from '../../../lib/push-dispatch';
 import { distributePautas } from '../../../lib/social';
 
 /**
@@ -36,6 +37,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     .eq('status', 'published')
     .gte('published_at', windowStart)
     .lte('published_at', nowIso)
+    .order('published_at', { ascending: false })
     .limit(10);
 
   if (dbErr) {
@@ -60,7 +62,13 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
   const indexNowOk = await notifyIndexNow(urlList);
   // Canal do Telegram e Bluesky (só com credenciais configuradas; cada pauta sai uma vez por rede).
-  const social = await distributePautas(rows);
+  const [social, push] = await Promise.all([
+    distributePautas(rows),
+    dispatchPush(client, rows[0]).catch(() => {
+      console.error('[push] Falha na distribuição dos alertas.');
+      return 'failed';
+    }),
+  ]);
 
   return new Response(
     JSON.stringify({
@@ -68,6 +76,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       notified: rows.length,
       indexNowOk,
       social,
+      push,
       urls: urlList,
     }),
     { status: indexNowOk ? 200 : 502, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
