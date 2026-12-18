@@ -87,6 +87,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       trilha,
       foco,
       formato,
+      angulo: typeof body?.angulo_tipo === 'string' ? body.angulo_tipo : undefined,
       titleHint,
       sourceUrls,
       useWebSearch,

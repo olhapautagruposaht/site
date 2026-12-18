@@ -53,6 +53,10 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const manual = auth.via === 'cookie';
   // Temas descartados hoje por repetir assunto: a descoberta não sugere de novo.
   const discardedToday = runs.filter((r) => r.status === 'discarded' && r.titulo).map((r) => r.titulo as string);
+  // Ângulos das últimas 12 pautas do piloto (qualquer dia): a escolha desconta o que se repete.
+  const { data: angleRows } = await client.from('autopilot_runs').select('angulo')
+    .eq('status', 'ok').not('angulo', 'is', null).order('created_at', { ascending: false }).limit(12);
+  const recentAngles = (angleRows ?? []).map((r) => String(r.angulo));
   let run: AutopilotRun | undefined;
 
   const resumable = runs.find((r) => r.status === 'running' && r.state &&
@@ -62,7 +66,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   } else if (manual && body.force && body.slot_id) {
     const slot = config.slots.find((x) => x.id === body.slot_id);
     if (!slot) return respond({ ok: false, error: 'Horário não encontrado.' }, 404);
-    const state: RunState = { stage: 'idea', slot, attempts: 0, avoid: discardedToday };
+    const state: RunState = { stage: 'idea', slot, attempts: 0, avoid: discardedToday, recentAngles };
     const { data } = await client.from('autopilot_runs')
       .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha, state }).select('*').single();
     run = data as AutopilotRun;
@@ -79,7 +83,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       });
       return respond({ ok: true, skipped: 'Fila de agendadas cheia.' });
     }
-    const state: RunState = { stage: 'idea', slot, attempts: 0, avoid: discardedToday };
+    const state: RunState = { stage: 'idea', slot, attempts: 0, avoid: discardedToday, recentAngles };
     const { data } = await client.from('autopilot_runs')
       .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha, state }).select('*').single();
     run = data as AutopilotRun;
@@ -132,6 +136,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   await client.from('autopilot_runs').update({
     status: result.status, titulo: result.titulo ?? state.idea?.titulo ?? null, trilha: result.trilha ?? state.slot.trilha,
     pauta_id: result.pauta_id ?? null, scheduled_label: result.scheduled_label ?? null, message: result.message ?? null,
+    angulo: state.idea?.angulo_tipo ?? null,
     state: null, updated_at: new Date().toISOString(),
   }).eq('id', run.id);
 

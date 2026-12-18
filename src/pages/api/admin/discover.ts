@@ -89,7 +89,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       trilha,
       archive,
       signals,
-      performance
+      performance,
+      Array.isArray(body?.recent_angles) ? (body.recent_angles as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 20) : []
     );
 
     return new Response(JSON.stringify({ ok: true, suggestions, webSearchUsed, skipped }), {

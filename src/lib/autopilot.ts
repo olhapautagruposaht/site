@@ -5,6 +5,7 @@ import { ORDEM_FORMATOS } from './editorial-formats';
 import { AI_COVER_CREDIT } from './cover-direction';
 import { REDACAO_CARGO, REDACAO_NOME } from '../data/site';
 import type { CoveredTopic } from './editorial-duplicates';
+import { angleScore } from './editorial-angles';
 
 export type AutopilotSlot = {
   id: string;
@@ -38,7 +39,7 @@ export const DEFAULT_AUTOPILOT: AutopilotConfig = {
 export type RunState = {
   stage: 'idea' | 'text' | 'finish';
   slot: AutopilotSlot;
-  idea?: { titulo: string; angulo: string; trilha: string; source_urls: string[] };
+  idea?: { titulo: string; angulo: string; angulo_tipo?: string; trilha: string; source_urls: string[] };
   draft?: any;
   blockers?: string[];
   approval?: string | null;
@@ -46,6 +47,8 @@ export type RunState = {
   textTries?: number;
   /** Títulos já descartados hoje por repetir assunto: a descoberta evita sugerir de novo. */
   avoid?: string[];
+  /** Ângulos das últimas pautas do piloto: a escolha desconta o que se repete. */
+  recentAngles?: string[];
 };
 
 export type AutopilotRun = {
@@ -176,11 +179,16 @@ export async function advanceRun(
     ({ status: 'discarded', titulo, trilha, message: `Descartada por repetir assunto. ${message}` });
 
   if (state.stage === 'idea') {
-    const found = await call('/api/admin/discover', { trilha: slot.trilha, avoid: state.avoid ?? [] });
+    const recent = state.recentAngles ?? [];
+    const found = await call('/api/admin/discover', { trilha: slot.trilha, avoid: state.avoid ?? [], recent_angles: recent });
     if (!found.ok) throw new Error(`Ideias: ${found.data?.error ?? `HTTP ${found.status}`}`);
-    const idea = (found.data.suggestions ?? []).find((x: any) => Array.isArray(x.source_urls) && x.source_urls.length);
+    // Entre as sugestões com fonte, a de ângulo mais forte e menos repetido nas últimas pautas.
+    const idea = (found.data.suggestions ?? [])
+      .filter((x: any) => Array.isArray(x.source_urls) && x.source_urls.length)
+      .map((x: any, i: number) => ({ x, score: angleScore(x.angulo_tipo, recent) - i * 0.1 }))
+      .sort((a: any, b: any) => b.score - a.score)[0]?.x;
     if (!idea) return { state, result: { status: 'skipped', message: 'Nenhuma pauta com fonte e fato novo encontrada neste horário.' } };
-    return { state: { ...state, stage: 'text', attempts: 0, idea: { titulo: idea.titulo, angulo: idea.angulo, trilha: idea.trilha, source_urls: idea.source_urls } } };
+    return { state: { ...state, stage: 'text', attempts: 0, idea: { titulo: idea.titulo, angulo: idea.angulo, angulo_tipo: idea.angulo_tipo, trilha: idea.trilha, source_urls: idea.source_urls } } };
   }
 
   const idea = state.idea!;
@@ -189,7 +197,8 @@ export async function advanceRun(
     const position = Math.max(0, config.slots.findIndex((s) => s.id === slot.id));
     const formato = ORDEM_FORMATOS[position % ORDEM_FORMATOS.length];
     const gen = await call('/api/admin/generate', {
-      topic: `${idea.titulo}. ${idea.angulo}`, trilha: idea.trilha, foco: slot.foco, formato, use_web_search: true, source_urls: idea.source_urls,
+      topic: `${idea.titulo}. ${idea.angulo}`, trilha: idea.trilha, foco: slot.foco, formato, angulo_tipo: idea.angulo_tipo,
+      use_web_search: true, source_urls: idea.source_urls,
     });
     if (!gen.ok) throw new Error(`Texto: ${gen.data?.error ?? `HTTP ${gen.status}`}`);
     // Assunto repetido não vira rascunho nem gasta capa: descarta e o horário tenta outro tema.
