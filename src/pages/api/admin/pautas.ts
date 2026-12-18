@@ -1,3 +1,5 @@
+import { safeParse } from 'valibot';
+import { camposEditoriais } from '../../../lib/editorial-extras';
 import type { APIRoute } from 'astro';
 import {
   NOINDEX_HEADERS,
@@ -115,6 +117,14 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       new Response(JSON.stringify({ ok: false, error, blockers, quality, ...extra }), {
         status, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
       });
+    const campos = safeParse(camposEditoriais, payload);
+    if (!campos.success) {
+      const campo = campos.issues[0].path?.[0]?.key;
+      return jsonError(`Confira o campo ${campo}. Use um motivo de até 140 caracteres e dois ou três passos se preencher as ações. Evite travessões.`, 422);
+    }
+    if (campos.output.angulo === 'golpe-agora' && campos.output.veredito && campos.output.veredito.selo !== 'fuja') {
+      return jsonError('Para golpes, use o selo Fuja.', 422);
+    }
     const lookupProduction = async () => productionId
       ? client.from('pautas').select('*').eq('id', productionId).maybeSingle()
       : { data: null, error: null };
@@ -186,6 +196,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     const slug = (payload.slug ? slugify(payload.slug) : titleSlug(payload.titulo || '')) || `pauta-${Date.now()}`;
 
     const record: Record<string, unknown> = {
+      ...campos.output,
       ...(productionId ? { id: productionId } : {}),
       slug,
       trilha,
@@ -235,7 +246,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       autoLinks = linking.added.length;
     }
 
-    let result = existingProduction.data ? existingProduction : undefined;
+    let result: Awaited<ReturnType<typeof lookupProduction>> | undefined = existingProduction.data ? existingProduction : undefined;
     let replayed = Boolean(result);
     let previousUrl: string | undefined;
     if (payload.id) {

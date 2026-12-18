@@ -1,3 +1,4 @@
+import type { CamposEditoriais } from '../lib/editorial-extras';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { PAUTAS, type Pauta, type TrilhaSlug } from '../data/pautas';
 
@@ -7,7 +8,7 @@ const supabaseAnonKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
 export const supabase: SupabaseClient | null =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-interface PautaRow {
+interface PautaRow extends CamposEditoriais {
   numero: number;
   slug: string;
   trilha: TrilhaSlug;
@@ -45,6 +46,10 @@ function mapRowToPauta(row: PautaRow): Pauta {
     .toUpperCase();
 
   return {
+    veredito: row.veredito,
+    brasil: row.brasil,
+    acoes: row.acoes,
+    angulo: row.angulo,
     numero: String(row.numero).padStart(3, '0'),
     slug: row.slug,
     trilha: row.trilha,

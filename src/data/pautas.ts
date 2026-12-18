@@ -1,3 +1,4 @@
+import type { CamposEditoriais } from '../lib/editorial-extras';
 export type TrilhaSlug = 'ia' | 'tecnologia' | 'seguranca' | 'negocios' | 'guias';
 
 export interface PautaSubsection {
@@ -30,7 +31,7 @@ export interface PautaFaq {
   resposta: string;
 }
 
-export interface Pauta {
+export interface Pauta extends CamposEditoriais {
   numero: string;
   slug: string;
   trilha: TrilhaSlug;

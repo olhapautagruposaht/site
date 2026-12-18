@@ -61,7 +61,7 @@ const TRILHA_KEYWORDS: Record<string, string[]> = {
   seguranca: [
     'golpe', 'golpes', 'fraude', 'pix', 'clonad', 'deepfake', 'phishing', 'vazamento', 'hacker', 'ataque', 'senha',
     'privacidade', 'lgpd', 'anpd', 'malware', 'ransomware', 'falso', 'estelionat', 'roubo de conta', 'scam', 'breach',
-    'cyber', 'seguranca digital', 'bloqueio de celular', 'anatel',
+    'fraud', 'security', 'cyber', 'seguranca digital', 'bloqueio de celular', 'anatel',
   ],
   ia: [
     'inteligencia artificial', ' ia ', 'chatgpt', 'openai', 'gemini', 'claude', 'anthropic', 'grok', 'deepseek', 'llama',
@@ -223,7 +223,16 @@ const FEEDS: Record<'sites-br' | 'ia-oficial' | 'tech-global' | 'producthunt', {
     { name: 'Google DeepMind', url: 'https://deepmind.google/blog/rss.xml' },
   ],
   'tech-global': [
-    { name: 'The Verge', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
+    { name: 'Ars Technica', url: 'https://feeds.arstechnica.com/arstechnica/index' },
+    { name: 'Wired', url: 'https://www.wired.com/feed/rss' },
+    { name: 'Engadget', url: 'https://www.engadget.com/rss.xml' },
+    { name: '9to5Mac', url: 'https://9to5mac.com/feed/' },
+    { name: '9to5Google', url: 'https://9to5google.com/feed/' },
+    { name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/' },
+    { name: 'VentureBeat AI', url: 'https://venturebeat.com/category/ai/feed/' },
+    { name: 'The Verge', url: 'https://www.theverge.com/rss/index.xml' },
+    { name: 'Hacker News', url: 'https://hnrss.org/frontpage?points=150' },
+    { name: 'The Verge IA', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
     { name: 'TechCrunch', url: 'https://techcrunch.com/category/artificial-intelligence/feed/' },
   ],
   // Ferramentas novas de IA: matéria-prima para guias.

@@ -18,7 +18,9 @@ export const GET: APIRoute = async () => {
 
   const activeTrilhas = new Set(pautas.map((p) => p.trilha));
 
-  const staticUrls = [
+  type Entrada = { loc: string; priority: string; changefreq: string; lastmod?: string; image?: { loc: string; title: string; caption: string } };
+  const staticUrls: Entrada[] = [
+    { loc: `${base}/radar-de-golpes`, priority: '0.8', changefreq: 'daily' },
     { loc: `${base}/`, priority: '1.0', changefreq: 'daily' },
     ...TRILHAS.filter((t) => activeTrilhas.has(t.slug)).map((t) => ({
       loc: `${base}/pautas/${t.slug}`,
@@ -44,7 +46,7 @@ export const GET: APIRoute = async () => {
     { loc: `${base}/contato`, priority: '0.4', changefreq: 'monthly' },
   ];
 
-  const pautaUrls = pautas.map((p) => ({
+  const pautaUrls: Entrada[] = pautas.map((p) => ({
     loc: `${base}/pauta/${p.slug}`,
     lastmod: new Date(p.atualizadoISO ?? p.dataISO).toISOString(),
     priority: '0.9',

@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { FORMATOS, isFormato } from './editorial-formats';
 import { findAngulo } from './editorial-angles';
 
 type PerformanceRow = { path: string; source: string; clicks: number; impressions: number };
 type Run = { pauta_id: string; angulo: string };
-type Pauta = { id: string; slug: string };
+type Pauta = { id: string; slug: string; angulo?: string | null };
 
 async function allRows<T>(query: (start: number, end: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
   const rows: T[] = [];
@@ -28,7 +29,7 @@ export async function reportAngles(client: SupabaseClient, rows: PerformanceRow[
   const [runs, pautas] = await Promise.all([
     allRows<Run>((start, end) => client.from('autopilot_runs').select('pauta_id, angulo')
       .not('pauta_id', 'is', null).not('angulo', 'is', null).order('id').range(start, end)),
-    allRows<Pauta>((start, end) => client.from('pautas').select('id, slug')
+    allRows<Pauta>((start, end) => client.from('pautas').select('id, slug, angulo')
       .eq('status', 'published').lte('published_at', new Date().toISOString()).order('id').range(start, end)),
   ]);
   return angleLines(rows, runs, pautas);
@@ -36,12 +37,13 @@ export async function reportAngles(client: SupabaseClient, rows: PerformanceRow[
 
 export function angleLines(rows: PerformanceRow[], runs: Run[], pautas: Pauta[]) {
   const byId = new Map(runs.map(r => [r.pauta_id, r.angulo]));
-  const bySlug = new Map(pautas.map(p => [p.slug, byId.get(p.id)]));
+  const bySlug = new Map(pautas.map(p => [p.slug, p.angulo ?? byId.get(p.id)]));
   const totals = new Map<string, { slugs: Set<string>; clicks: number; impressions: number }>();
   for (const row of rows) {
     const slug = row.path.match(/^\/pauta\/([^/?#]+)\/?$/)?.[1];
     if (!slug || !(row.impressions || row.clicks)) continue;
-    const angle = findAngulo(bySlug.get(slug));
+    const id = bySlug.get(slug);
+    const angle = findAngulo(id) ?? (isFormato(id) ? FORMATOS[id] : undefined);
     if (!angle) continue;
     const total = totals.get(angle.nome) ?? { slugs: new Set<string>(), clicks: 0, impressions: 0 };
     total.slugs.add(slug);

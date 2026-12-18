@@ -128,9 +128,65 @@ export const ANGULOS: Angulo[] = [
     abertura: 'o que muda para quem usa os produtos por causa da disputa',
     capa: 'dois aparelhos ou duas telas em confronto visual, pessoa no meio escolhendo',
   },
+  {
+    id: 'teste-documentado', nome: 'Na prática', nivel: 8.5,
+    quando: 'a fonte documenta método, condições e resultado de um teste',
+    titulo: 'atribua o teste à fonte, nunca diga que testamos',
+    abertura: 'resultado observado, autoria e limite do teste',
+    capa: 'aparelho em uso no ambiente do teste',
+  },
+  {
+    id: 'antes-depois', nome: 'Antes e depois', nivel: 8,
+    quando: 'há registros comparáveis nos dois momentos',
+    titulo: 'a diferença concreta entre as versões',
+    abertura: 'o que o usuário fazia antes e o que faz hoje',
+    capa: 'duas versões do mesmo aparelho',
+  },
+  {
+    id: 'duvidas-frequentes', nome: 'Perguntas frequentes', nivel: 7,
+    quando: 'as fontes registram dúvidas recorrentes de usuários',
+    titulo: 'a pergunta mais útil, sem alegar unanimidade',
+    abertura: 'resposta direta e condição que muda a resposta',
+    capa: 'pessoa consultando a tela do celular',
+  },
+  {
+    id: 'mito-verdade', nome: 'Mito ou verdade', nivel: 8,
+    quando: 'há uma alegação em circulação e evidência capaz de verificá-la',
+    titulo: 'a resposta verificada sem amplificar o boato',
+    abertura: 'a conclusão e o dado que a sustenta',
+    capa: 'detalhe verificável do produto em questão',
+  },
+  {
+    id: 'cinco-coisas', nome: 'Cinco coisas', nivel: 7,
+    quando: 'existem exatamente cinco pontos distintos e relevantes documentados',
+    titulo: 'o benefício de conhecer os cinco pontos',
+    abertura: 'o ponto que mais afeta o leitor',
+    capa: 'o item mais importante em primeiro plano',
+  },
+  {
+    id: 'ganha-perde', nome: 'Quem ganha e quem perde', nivel: 8,
+    quando: 'há efeitos opostos comprovados para grupos diferentes',
+    titulo: 'nomeie os grupos afetados',
+    abertura: 'a consequência para cada grupo, sem especular',
+    capa: 'duas pessoas em situações de uso distintas',
+  },
+  {
+    id: 'alternativa-brasileira', nome: 'Alternativa brasileira', nivel: 8.5,
+    quando: 'há produto brasileiro verificável que resolve a mesma tarefa',
+    titulo: 'a tarefa e o nome da opção nacional',
+    abertura: 'o que ela substitui e onde a comparação termina',
+    capa: 'pessoa usando o produto em contexto brasileiro',
+  },
+  {
+    id: 'primeiro-contato', nome: 'Primeiro contato', nivel: 7.5,
+    quando: 'a documentação mostra o caminho exato na interface',
+    titulo: 'onde começar e qual tarefa será concluída',
+    abertura: 'o primeiro clique, plataforma e requisitos',
+    capa: 'mão prestes a tocar na tela do aparelho',
+  },
 ];
 
-const BY_ID = new Map(ANGULOS.map((a) => [a.id, a]));
+const BY_ID = new Map([...ANGULOS].sort((a, b) => b.nivel - a.nivel).map((a) => [a.id, a]));
 export const findAngulo = (id: unknown) => (typeof id === 'string' ? BY_ID.get(id) : undefined);
 
 /** Lista para o prompt da descoberta, do mais forte para o mais fraco. */
@@ -145,7 +201,7 @@ Para cada sugestão, escolha o ângulo de MAIOR nota que os fatos sustentam hone
 export function angleInstruction(id: unknown): string {
   const a = findAngulo(id);
   if (!a) return '';
-  return `ÂNGULO DESTA MATÉRIA: ${a.nome} (nota ${a.nivel}). Título: ${a.titulo}. Primeira frase: ${a.abertura}. Capa (imagem_alt): ${a.capa}. Se os fatos não sustentarem este ângulo, use o fato mais forte sem exagerar.`;
+  return `ÂNGULO DESTA MATÉRIA: ${a.nome} (nota ${a.nivel}). Só use quando ${a.quando}. Título: ${a.titulo}. Primeira frase: ${a.abertura}. Capa (imagem_alt): ${a.capa}. Se os fatos não sustentarem este ângulo, use o fato mais forte sem exagerar.`;
 }
 
 /** Nota para escolher entre sugestões: força do ângulo menos repetição recente. */

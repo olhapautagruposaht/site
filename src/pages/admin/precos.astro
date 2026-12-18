@@ -1,0 +1,62 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getServiceSupabase, isAdminAuthenticated } from '../../lib/admin-auth';
+
+const auth = await isAdminAuthenticated(Astro.request, Astro.cookies, Astro.locals);
+if (!auth.ok || auth.via !== 'cookie') return Astro.redirect('/admin/login');
+const { client } = getServiceSupabase(Astro.locals);
+const hoje = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+let erro = '';
+if (client && Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('origin') !== Astro.url.origin) return new Response('Origem inválida.', { status: 403 });
+  const dados = await Astro.request.formData();
+  const campo = (nome: string) => String(dados.get(nome) ?? '').trim();
+  const preco = (nome: string) => campo(nome) === '' ? null : Number(campo(nome).replace(',', '.'));
+  const usd = preco('usd');
+  const brl = preco('brl');
+  const data = campo('data');
+  let url: URL | undefined;
+  try { url = new URL(campo('url')); } catch { url = undefined; }
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) erro = 'Informe um link oficial HTTPS válido.';
+  else if ([usd, brl].some(v => v != null && (!Number.isFinite(v) || v < 0))) erro = 'Confira os valores informados.';
+  else if (data > hoje || (!data && (usd != null || brl != null))) erro = 'Informe a data de conferência até hoje.';
+  else {
+    const { error } = await client.from('ai_prices').update({
+      preco_usd: usd, preco_brl_oficial: brl, conferido_em: data || null, url_oficial: url.href,
+    }).eq('id', campo('id')).select('id').single();
+    if (!error) return Astro.redirect('/admin/precos?salvo=1#p-' + encodeURIComponent(campo('id')), 303);
+    erro = 'Não foi possível atualizar o plano. Confira os dados.';
+  }
+}
+const result = await client?.from('ai_prices').select('*').order('nome').order('plano');
+if (!result?.data) erro = 'Não foi possível carregar os planos.';
+---
+<AdminLayout title="Preços" activeNav="precos">
+  <main class="mx-auto max-w-4xl space-y-5 px-5 py-8">
+    <h1 class="text-2xl font-bold tracking-tight">Preços de IA</h1>
+    <p class="text-sm text-black/70">Registre os valores mensais publicados pela empresa. Deixe em branco o que não conseguiu confirmar. <a class="underline" href="/quanto-custa-ia">Ver tabela</a></p>
+    {erro && <p role="alert" class="text-red-700">{erro}</p>}
+    {result?.data?.map(p => (
+      <form id={'p-' + p.id} method="post" class="scroll-mt-20 space-y-4 rounded-3xl border border-black/10 bg-white p-6">
+        <input type="hidden" name="id" value={p.id} />
+        <h2 class="font-bold">{p.nome} · {p.plano}</h2>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <label>US$ por mês<input name="usd" type="number" min="0" step="0.01" value={p.preco_usd} /></label>
+          <label>R$ oficial por mês<input name="brl" type="number" min="0" step="0.01" value={p.preco_brl_oficial} /></label>
+          <label>Conferido em<input name="data" type="date" max={hoje} value={p.conferido_em} /></label>
+        </div>
+        <label>Link oficial<input name="url" type="url" required value={p.url_oficial} /></label>
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+          <button class="cursor-pointer rounded-full bg-black px-5 py-3 font-semibold text-white">Salvar plano</button>
+          <a href={p.url_oficial} target="_blank" rel="noopener noreferrer" class="underline">Conferir na fonte</a>
+          {!erro && Astro.url.searchParams.has('salvo') && <span role="status">Plano salvo.</span>}
+        </div>
+      </form>
+    ))}
+  </main>
+</AdminLayout>
+<style>
+  label { display: block; font-size: .8rem; font-weight: 600; }
+  label input { display: block; margin-top: .25rem; width: 100%; padding: .65rem; background: #f5f5f7; border: 1px solid #0002; border-radius: .75rem; font-weight: 400; }
+  form:not(:target) [role=status] { display: none; }
+</style>

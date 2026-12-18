@@ -1,3 +1,4 @@
+import { extras } from './editorial-extras';
 import * as v from 'valibot';
 import { editorialHref, editorialLinks } from './editorial-links';
 import type { PautaPayload } from './editorial-validator';
@@ -7,6 +8,7 @@ const line = v.pipe(v.string(), v.trim(), v.minLength(1));
 const lines = v.array(line);
 
 export const draftSchema = v.object({
+  ...extras,
   titulo: line,
   subtitulo: line,
   resumo_curto: line,
@@ -106,6 +108,10 @@ export function findSimilarTopic<T extends { titulo: string; tags?: string[] }>(
 
 export function editorialText(draft: Partial<PautaPayload>) {
   return {
+    veredito: draft.veredito ?? null,
+    brasil: draft.brasil ?? null,
+    acoes: draft.acoes ?? null,
+    angulo: draft.angulo ?? null,
     trilha: draft.trilha,
     titulo: draft.titulo,
     subtitulo: draft.subtitulo,
@@ -124,7 +130,13 @@ export function editorialText(draft: Partial<PautaPayload>) {
   };
 }
 
-type DraftSection = { heading?: string; paragraphs?: string[] } & Record<string, unknown>;
+type DraftSection = {
+  heading?: string;
+  paragraphs?: string[];
+  callout?: { label: string; text: string };
+  bullets?: string[];
+  subsections?: { heading: string; paragraphs: string[] }[];
+};
 
 // Guarantees the body opens with an unheaded section (the "abertura"). Models often
 // start straight with an H2; instead of blocking the draft, move the first paragraph
@@ -244,7 +256,7 @@ export function stripUnknownLinks<T extends { conteudo: DraftSection[] }>(draft:
     if (section.paragraphs) section.paragraphs = section.paragraphs.map(clean);
     if (section.bullets) section.bullets = section.bullets.map(clean);
     if (section.callout) section.callout = { ...section.callout, text: clean(section.callout.text) };
-    for (const subsection of (section.subsections as { paragraphs: string[] }[] | undefined) ?? []) {
+    for (const subsection of section.subsections ?? []) {
       subsection.paragraphs = subsection.paragraphs.map(clean);
     }
   }

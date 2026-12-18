@@ -58,7 +58,7 @@ const PROVIDER_ENDPOINTS: Record<Exclude<AiProvider, 'custom' | 'anthropic'>, st
   opencode_go: 'https://opencode.ai/zen/go/v1/chat/completions',
 };
 
-const SYSTEM_PROMPT = `Você é o editor-chefe do OlhaPauta (olhapauta.com.br), publicação editorial brasileira de alto padrão sobre inteligência artificial: IA em si e a IA na tecnologia, na segurança, nos negócios e em guias práticos.
+const SYSTEM_PROMPT = `Você é o editor-chefe do OlhaPauta (olhapauta.com.br), publicação editorial brasileira de alto padrão sobre inteligência artificial e tecnologia.
 ${EDITORIAL_LINE}
 
 REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
@@ -96,7 +96,13 @@ REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
    - Proibido o texto encenado de IA: "não é X, é Y"; trio de adjetivos ou de itens forçado; frase de efeito no fim do parágrafo; importância inflada ("marco", "divisor de águas", "reacende o debate", "cenário"); autoridade vaga ("especialistas apontam", "analistas avaliam") sem nome; repetir no primeiro parágrafo da seção o que o intertítulo já disse; frases sobre o próprio texto ("nesta matéria", "a seguir, veja").
    - Não finja apuração própria: só escreva "procurada", "a reportagem não localizou" ou "em contato com o OlhaPauta" se o material fornecido documentar esse contato. Atribua à fonte ("segundo a BBC").
 
-RETORNE APENAS UM OBJETO JSON VÁLIDO (sem markdown, sem \`\`\`json) neste formato exato:
+8. Campos opcionais na raiz do JSON. Omita o campo quando não se aplicar. Use texto simples, sem links nesses campos.
+   - veredito: { "selo": "vale" ou "espere" ou "fuja", "motivo": frase de até 140 caracteres }. Só para produto, ferramenta, recurso, plano ou golpe e só com justificativa nos fatos da pauta. Em golpe use sempre "fuja" e descreva o sinal da fraude. Inclua seções "Como reconhecer" e "Como se proteger" para golpes.
+   - brasil: { "disponivel": estado, "portugues": estado, "preco_usd": número opcional, "preco_brl_oficial": número opcional, "observacao": até 280 caracteres }. Estado é "sim", "nao", "parcial" ou "incerto". Use quando houver questão de acesso no Brasil. Só preços documentados, com período na observação. Nunca estime o preço oficial.
+   - acoes: lista de 2 ou 3 passos úteis e específicos de até 180 caracteres cada quando houver algo a fazer agora.
+   - Fonte em inglês: cite e linke o original no corpo. Escreva uma matéria própria sobre o impacto para o brasileiro, disponibilidade aqui e preços em reais quando documentados. Se só houver dólar, informe preco_usd para conversão automática. Nunca traduza literalmente nem presuma lançamento local.
+
+RETORNE APENAS UM OBJETO JSON VÁLIDO (sem markdown, sem \`\`\`json) com a estrutura abaixo, acrescentando os campos opcionais da regra 8 quando aplicáveis:
 {
   "titulo": "string",
   "subtitulo": "string",
@@ -115,7 +121,7 @@ RETORNE APENAS UM OBJETO JSON VÁLIDO (sem markdown, sem \`\`\`json) neste forma
   "faqs": [
     { "pergunta": "string", "resposta": "string" }
   ],
-  "tags": ["IA", "TAG2", "TAG3", "TAG4"],
+  "tags": ["TAG1", "TAG2", "TAG3", "TAG4"],
   "imagem_alt": "Descrição acessível da imagem de capa 16:9"
 }`;
 
@@ -249,7 +255,7 @@ async function callGeminiWithSearch(
   const text = (candidate?.content?.parts || []).map((p) => p.text || '').join('\n').trim();
   const groundingUrls = (candidate?.groundingMetadata?.groundingChunks || [])
     .map((c) => c.web?.uri)
-    .filter((u): u is string => Boolean(u) && u.startsWith('http'));
+    .filter((u): u is string => typeof u === 'string' && u.startsWith('http'));
 
   return { text, groundingUrls: Array.from(new Set(groundingUrls)).slice(0, 5) };
 }
@@ -647,8 +653,8 @@ export async function discoverTrendingTopics(
   const today = new Date().toISOString().slice(0, 10);
   const trilhaHint =
     trilhaFilter === 'all'
-      ? 'Misture as 5 editorias oficiais (ia, tecnologia, seguranca, negocios e guias), sempre pelo ângulo da IA.'
-      : `Foque exclusivamente na editoria "${trilhaFilter}", pelo ângulo da IA.`;
+      ? 'Misture as 5 editorias oficiais (ia, tecnologia, seguranca, negocios e guias).'
+      : `Foque exclusivamente na editoria "${trilhaFilter}".`;
 
   let tavilyContext = '';
   let tavilyUrls: string[] = [];
@@ -687,7 +693,7 @@ ${signalBrief ? `\nEM ALTA AGORA NO BRASIL (watchdog do OlhaPauta, ordenado por 
 ${tavilyContext ? `\nNOTÍCIAS E TENDÊNCIAS DE HOJE:\n${tavilyContext}\n` : ''}
 ${performanceBrief ? `\n${performanceBrief}\n` : ''}${archiveBrief ? `\nPAUTAS JÁ PUBLICADAS OU EM PRODUÇÃO (NÃO repita o assunto, nem com outro título ou outro ângulo; só retome um tema se houver FATO NOVO posterior e diga qual):\n${archiveBrief}\n` : ''}
 REGRAS PARA AS PAUTAS:
-- TODA sugestão precisa ter a inteligência artificial no centro, nomeada no título ou no ângulo (a ferramenta, o modelo, o golpe com IA, a empresa de IA, a regra sobre IA). Notícia boa sem IA no centro fica de fora.
+- Pelo menos metade das sugestões deve ter IA no centro, explícita no título ou ângulo (3 em 5). As demais podem tratar de tecnologia geral.
 - Cada sugestão precisa nascer de uma notícia ou fato recente (últimos 3 dias) presente nos resultados acima, com fonte pertinente. Sem fato novo e fonte, não sugira.
 - Números, percentuais, preços e prazos no título SÓ podem aparecer se constarem literalmente em uma das fontes. Na dúvida, escreva sem número.
 - Pense no leitor: o que mudou, quem é afetado no Brasil e o que ele faz hoje. Prefira consequência prática (dinheiro, privacidade, rotina, trabalho) a anúncio genérico de empresa.
@@ -817,10 +823,6 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
       skipped.push({ titulo: suggestion.titulo, motivo: 'texto com travessão' });
       continue;
     }
-    if (!mentionsAI(`${suggestion.titulo} ${suggestion.angulo}`)) {
-      skipped.push({ titulo: suggestion.titulo, motivo: 'fora da linha editorial: a IA não está no centro' });
-      continue;
-    }
     const duplicate = findSimilarTopic(suggestion.titulo, archive, suggestion.angulo);
     if (duplicate) {
       skipped.push({ titulo: suggestion.titulo, motivo: `assunto já coberto: ${duplicate.titulo}` });
@@ -853,9 +855,17 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
       continue;
     }
     picked.push({ ...suggestion, source_urls: sources });
-    if (picked.length === 5) break;
   }
-  const suggestions = picked;
+  // Aplica a proporção depois das verificações de fontes e duplicatas.
+  const sobreIA = (s: TrendingSuggestion) => mentionsAI(`${s.titulo} ${s.angulo}`);
+  const limiteGeral = Math.min(2, picked.filter(sobreIA).length);
+  let gerais = 0;
+  const suggestions = picked.filter(s => {
+    if (sobreIA(s)) return true;
+    if (gerais >= limiteGeral) return false;
+    gerais++;
+    return true;
+  }).slice(0, 5);
   return { suggestions, webSearchUsed, skipped };
 }
 
@@ -997,6 +1007,7 @@ FICHA: ${brief}`;
 
   let draft = {
     ...ensureSourceLink(stripUnknownLinks(ensureOpening(parsed.output), sources), sources),
+    angulo: findAngulo(input.angulo)?.id ?? input.formato ?? null,
     trilha: input.trilha,
     source_urls: sources.map((source) => source.url),
     video_url: detectedVideoUrl,
@@ -1007,7 +1018,7 @@ FICHA: ${brief}`;
       try {
         const result = await callProviderJson<unknown>(
           settings,
-          `Revise este rascunho confrontando-o com a ficha. Confira título, subtítulo, abertura, resumo, números, condições e corpo.
+          `Revise este rascunho confrontando-o com a ficha. Confira título, subtítulo, abertura, resumo, números, condições, corpo, veredito, informações do Brasil e ações. Reprove recomendações sem evidência, vereditos que não sejam sobre produto, ferramenta, recurso, plano ou golpe, e golpes sem selo fuja.
 A evidência precisa cobrir cada alegação decisiva para a promessa do título e cada número, preço, prazo ou disponibilidade decisivos. Inclua pelo menos um item em que "afirmacao" é copiada diretamente do título. Inclua evidência das quantidades do título reproduzindo o número em "trecho". Para cada item, copie em "afirmacao" um segmento literal com pelo menos 12 caracteres, em "fonte" o ID da fonte e em "trecho" uma sequência contínua da fonte com pelo menos 20 caracteres.
 Marque precisao como revisar SOMENTE se uma alegação importante não tiver suporte em nenhuma fonte da ficha, contradisser as fontes, ou for apresentada como fato sem atribuição quando a fonte só a reporta como alegação. Reportagem de veículo jornalístico, atribuída no texto ("segundo o veículo X"), é suporte suficiente: não exija documentação oficial para fato noticiado. Divergências de estilo, ênfase ou nomes traduzidos não são problema de precisão. Marque originalidade como revisar se o texto apenas recontar as fontes. Confira se o texto sustenta o gancho e cada seção faz a leitura avançar.
 Retorne JSON com gancho, entrega, originalidade, clareza e precisao (cada um "ok" ou "revisar"), prioridades (lista curta de correções específicas) e evidencias (lista de objetos afirmacao, fonte e trecho).
@@ -1047,7 +1058,13 @@ ${fixInstructions(review.blockers)}
 RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
       const corrected = v.safeParse(draftSchema, parseAiJson<unknown>(revision));
       if (!corrected.success) break;
-      const candidate = { ...draft, ...ensureSourceLink(stripUnknownLinks(ensureOpening(corrected.output), sources), sources) };
+      const candidate = {
+        ...draft,
+        veredito: corrected.output.veredito,
+        brasil: corrected.output.brasil,
+        acoes: corrected.output.acoes,
+        ...ensureSourceLink(stripUnknownLinks(ensureOpening(corrected.output), sources), sources),
+      };
       const nextReview = await audit(candidate);
       if (nextReview.blockers.length <= review.blockers.length && nextReview.evidence.some((item) => item.confirmed) &&
           (nextReview.blockers.length < review.blockers.length || nextReview.prioridades.length < review.prioridades.length ||
@@ -1123,6 +1140,9 @@ RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
   });
   draft = { ...draft, conteudo: linking.conteudo };
 
+  if (draft.angulo === 'golpe-agora' && draft.veredito?.selo !== 'fuja') {
+    throw new Error('A pauta de golpe exige o selo Fuja com motivo fundamentado.');
+  }
   return { draft, webSearchUsed, review: { ...review, revised, internalLinks: linking.added.length, titulo: titleChoice } };
 }
 

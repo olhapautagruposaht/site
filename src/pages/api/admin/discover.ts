@@ -1,5 +1,5 @@
-import type { APIRoute } from 'astro';
 import { mentionsAI } from '../../../lib/editorial-line';
+import type { APIRoute } from 'astro';
 import { discoveryBrief, performanceInsights } from '../../../lib/search-performance';
 import {
   NOINDEX_HEADERS,
@@ -70,8 +70,11 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     try {
       signals = await topSignals(client, 24, 60);
       if (trilha !== 'all') signals = signals.filter((sig) => sig.trilha === trilha);
-      // Linha editorial: só sinais com IA no centro chegam ao editor.
-      signals = signals.filter((sig) => mentionsAI(sig.title)).slice(0, 15);
+      // Reserva espaço para tecnologia geral mesmo com o bônus de IA no radar.
+      const ia = signals.filter(s => mentionsAI(s.title)).slice(0, 9);
+      const gerais = signals.filter(s => !mentionsAI(s.title)).slice(0, 6);
+      const selecionados = new Set([...new Set([...ia, ...gerais, ...signals])].slice(0, 15));
+      signals = signals.filter(s => selecionados.has(s));
     } catch {
       signals = [];
     }

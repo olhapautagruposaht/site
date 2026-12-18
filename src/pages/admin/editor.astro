@@ -1,4 +1,6 @@
 ---
+import { ANGULOS } from '../../lib/editorial-angles';
+import { FORMATOS } from '../../lib/editorial-formats';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getServiceSupabase, isAdminAuthenticated } from '../../lib/admin-auth';
 import { TRILHAS } from '../../data/pautas';
@@ -330,6 +332,47 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
           ></textarea>
         </div>
       </section>
+
+      <section id="extras" class="rounded-3xl border border-black/10 bg-white p-6 space-y-4">
+        <h2 class="text-sm font-bold">Ângulo e orientação ao leitor</h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label>Ângulo
+            <select id="f-angulo">
+              <option value="">Sem ângulo definido</option>
+              {ANGULOS.map(a => <option value={a.id}>{a.nome}</option>)}
+              {Object.entries(FORMATOS).filter(([id]) => !ANGULOS.some(a => a.id === id)).map(([id, f]) => <option value={id}>{f.nome}</option>)}
+            </select>
+          </label>
+          <label>Veredito
+            <select id="f-selo">
+              <option value="">Sem veredito</option>
+              <option value="vale">Vale a pena</option>
+              <option value="espere">Espere</option>
+              <option value="fuja">Fuja</option>
+            </select>
+          </label>
+        </div>
+        <label>Motivo (até 140 caracteres)<input id="f-motivo" maxlength="140" /></label>
+        <div class="grid gap-4 sm:grid-cols-2">
+          {['disponivel', 'portugues'].map(campo => (
+            <label>{campo === 'disponivel' ? 'Disponível no Brasil' : 'Em português'}
+              <select id={`f-${campo}`}>
+                {campo === 'disponivel' && <option value="">Omitir caixa do Brasil</option>}
+                <option value="incerto">Incerto</option><option value="sim">Sim</option>
+                <option value="nao">Não</option><option value="parcial">Parcial</option>
+              </select>
+            </label>
+          ))}
+          <label>Preço em dólar<input id="f-usd" type="number" min="0" step="0.01" /></label>
+          <label>Preço oficial em reais<input id="f-brl" type="number" min="0" step="0.01" /></label>
+        </div>
+        <label>Observação sobre o Brasil<input id="f-observacao" maxlength="280" /></label>
+        <label>O que fazer agora (2 ou 3 passos, um por linha)<textarea id="f-acoes" rows="3"></textarea></label>
+      </section>
+      <style>
+        #extras label { display: block; font-size: 0.8rem; font-weight: 600; }
+        #extras :is(input, select, textarea) { display: block; width: 100%; margin-top: 4px; border: 1px solid #0002; border-radius: 12px; background: #f5f5f7; padding: 10px; font-size: 0.875rem; font-weight: 400; }
+      </style>
 
       <!-- Media: 16:9 Image + Optional Video -->
       <section id="sec-media" class="scroll-mt-32 rounded-3xl border border-black/10 bg-white p-6 space-y-4">
@@ -885,6 +928,15 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
         video_url: $('f-video-url').value.trim() || null,
         tldr: [$('f-tldr-0').value.trim(), $('f-tldr-1').value.trim(), $('f-tldr-2').value.trim()].filter(Boolean),
         conteudo,
+        angulo: $('f-angulo').value || null,
+        veredito: $('f-selo').value ? { selo: $('f-selo').value, motivo: $('f-motivo').value.trim() } : null,
+        brasil: $('f-disponivel').value ? {
+          disponivel: $('f-disponivel').value, portugues: $('f-portugues').value,
+          preco_usd: $('f-usd').value ? Number($('f-usd').value) : undefined,
+          preco_brl_oficial: $('f-brl').value ? Number($('f-brl').value) : undefined,
+          observacao: $('f-observacao').value.trim() || undefined,
+        } : null,
+        acoes: $('f-acoes').value.trim() ? $('f-acoes').value.split('\n').map(s => s.trim()).filter(Boolean) : null,
         faqs: faqsState.filter((f) => f.pergunta?.trim() && f.resposta?.trim()),
         tags: $('f-tags').value.split(',').map((t) => t.trim()).filter(Boolean),
         source_urls: $('f-sources').value.split('\n').map((u) => u.trim()).filter(Boolean),
@@ -1259,9 +1311,22 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       saveLocalAutosave();
     };
 
+    const hydrateExtras = (data) => {
+      $('f-angulo').value = data.angulo ?? '';
+      $('f-selo').value = data.veredito?.selo ?? '';
+      $('f-motivo').value = data.veredito?.motivo ?? '';
+      $('f-disponivel').value = data.brasil?.disponivel ?? '';
+      $('f-portugues').value = data.brasil?.portugues ?? 'incerto';
+      $('f-usd').value = data.brasil?.preco_usd ?? '';
+      $('f-brl').value = data.brasil?.preco_brl_oficial ?? '';
+      $('f-observacao').value = data.brasil?.observacao ?? '';
+      $('f-acoes').value = data.acoes?.join('\n') ?? '';
+    };
+    $('extras').addEventListener('input', updateQuality);
     const hydrateForm = (data) => {
       if (!data) return;
       draftVersion++;
+      hydrateExtras(data);
       if (data.trilha) $('f-trilha').value = data.trilha;
       if (data.status) $('f-status').value = data.status;
       if (typeof data.destaque === 'boolean') $('f-destaque').checked = data.destaque;
@@ -1317,6 +1382,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       $('f-destaque').checked = false;
       $('f-titulo').value = '';
       $('f-slug').value = '';
+      hydrateExtras({});
       $('f-subtitulo').value = '';
       $('f-resumo').value = '';
       $('f-imagem-url').value = '';
@@ -1648,7 +1714,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       }
     };
 
-    const producePauta = async ({ topic, trilha, foco, sourceUrls, schedule, progress }) => {
+    const producePauta = async ({ topic, trilha, foco, angulo, sourceUrls, schedule, progress }) => {
       const useSearch = $('ai-web-search').checked;
       let consumedSuggestion;
       const useCover = $('ai-auto-cover').checked;
@@ -1673,12 +1739,13 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
         topic = `${suggestion.titulo}. ${suggestion.angulo}`;
         trilha = suggestion.trilha;
         foco = suggestion.foco;
+        angulo = suggestion.angulo_tipo;
         sourceUrls = suggestion.source_urls;
       }
 
       progress('2 de 4 · Apurando, escrevendo e revisando');
       const { response, data } = await postEditorial('generate', {
-        topic, trilha, foco, use_web_search: useSearch, source_urls: sourceUrls,
+        topic, trilha, foco, angulo_tipo: angulo, formato: angulo, use_web_search: useSearch, source_urls: sourceUrls,
       });
       if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível gerar o texto.');
       const draft = {
@@ -1969,7 +2036,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
           runFullGeneration({
             topic: `${chosen.titulo}. ${chosen.angulo}`,
             trilha: chosen.trilha,
-            foco: chosen.foco,
+            foco: chosen.foco, angulo: chosen.angulo_tipo,
             sourceUrls: chosen.source_urls || [],
           }).then((saved) => {
             if (!saved) return;
@@ -2031,7 +2098,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
             for (let attempt = 1; attempt <= 2; attempt++) {
               try {
                 result = await producePauta({
-                  topic: `${item.titulo}. ${item.angulo}`, trilha: item.trilha, foco: item.foco,
+                  topic: `${item.titulo}. ${item.angulo}`, trilha: item.trilha, foco: item.foco, angulo: item.angulo_tipo,
                   sourceUrls: item.source_urls || [], schedule: true,
                   progress: (message) => {
                     st.textContent = `${labelStep}${attempt > 1 ? ' · 2ª tentativa' : ''} · ${message}`;
@@ -2143,6 +2210,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
         topic,
         trilha: $('f-trilha').value,
         foco: $('ai-foco').value,
+        angulo: $('f-angulo').value,
         sourceUrls,
       });
     });

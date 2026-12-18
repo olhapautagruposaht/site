@@ -7,9 +7,23 @@ import { TRILHAS } from '../data/pautas';
 import { fetchPautaPage } from '../lib/supabase';
 
 // A home mostra as 40 mais recentes; o resto fica em /pagina/N e nas editorias.
-const { items: allPautas, total: totalPautas } = await fetchPautaPage({ limit: 40 });
-const heroPauta = allPautas.find((p) => p.destaque) ?? allPautas[0];
-const remaining = allPautas.filter((p) => p.slug !== heroPauta.slug);
+const { items: recentes, total: totalPautas } = await fetchPautaPage({ limit: 40 });
+const heroPauta = recentes.find((p) => p.destaque) ?? recentes[0];
+const remaining = recentes.filter((p) => p.slug !== heroPauta.slug);
+// Preserva a ordem sempre que possível e intercala fotos que se acumulariam no fim.
+const contagem = new Map<string, number>();
+for (const { imagem } of remaining) contagem.set(imagem.url, (contagem.get(imagem.url) ?? 0) + 1);
+for (let i = 0; i < remaining.length; i++) {
+  const anterior = (remaining[i - 1] ?? heroPauta).imagem.url;
+  const metade = (remaining.length - i) / 2;
+  const urgente = [...contagem].find(([url, n]) => url !== anterior && n > metade)?.[0];
+  const proxima = remaining.findIndex((p, j) => j >= i &&
+    (urgente ? p.imagem.url === urgente : p.imagem.url !== anterior));
+  if (proxima > i) remaining.splice(i, 0, ...remaining.splice(proxima, 1));
+  const url = remaining[i].imagem.url;
+  contagem.set(url, contagem.get(url)! - 1);
+}
+const allPautas = [heroPauta, ...remaining];
 const featuredPair = remaining.slice(0, 2);
 const featuredTrio = remaining.slice(2, 5);
 // Pautas já exibidas nos destaques não se repetem na lista (voltam só quando o leitor filtra por editoria).
@@ -105,6 +119,8 @@ const homeJsonLd = {
               </a>
             </li>
           ))}
+          {/* Preços de IA volta aqui quando a tabela tiver valores conferidos em /admin/precos. */}
+          <li><a href="/radar-de-golpes" class="block rounded-full border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] px-4 py-2 text-[13px]">Radar de golpes</a></li>
         </ul>
       </nav>
 
@@ -136,7 +152,7 @@ const homeJsonLd = {
                 {heroPauta.trilhaLabel}
               </span>
 
-              <h2 class="mt-2.5 text-[24px] sm:text-[28px] font-bold leading-[1.15] tracking-[-0.028em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
+              <h2 class:list={['mt-2.5 font-bold leading-[1.15] tracking-[-0.028em] break-words text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]', heroPauta.titulo.length > 90 ? 'text-[21px] sm:text-[24px]' : 'text-[24px] sm:text-[28px]']}>
                 {heroPauta.titulo}
               </h2>
 

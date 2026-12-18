@@ -1,7 +1,8 @@
+import type { CamposEditoriais } from '../lib/editorial-extras';
 import type { PautaSection, PautaFaq, TrilhaSlug } from '../data/pautas';
 import { checkEditorialStyle } from './editorial-style';
 
-export interface PautaPayload {
+export interface PautaPayload extends CamposEditoriais {
   id?: string;
   slug?: string;
   trilha: TrilhaSlug;

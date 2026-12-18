@@ -1,0 +1,56 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { supabase } from '../lib/supabase';
+import type { PautaSection, PautaFaq } from '../data/pautas';
+
+const agora = Date.now();
+const resultado = await supabase?.from('pautas')
+  .select('slug,titulo,subtitulo,angulo,conteudo,acoes,tldr,faqs,published_at')
+  .eq('status', 'published').or('trilha.eq.seguranca,angulo.eq.golpe-agora')
+  .gte('published_at', new Date(agora - 7 * 86400000).toISOString())
+  .lte('published_at', new Date(agora).toISOString())
+  .order('published_at', { ascending: false });
+
+const limpar = (texto: string) => texto.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '').replace(/[\u2013\u2014]/g, ',');
+const alertas = (resultado?.data ?? []).filter(p =>
+  p.angulo === 'golpe-agora' || /\b(golpes?|fraudes?|phishing|estelionato|deepfakes?|clonagem de voz)\b/i.test([p.titulo, p.subtitulo, ...(p.tldr ?? [])].join(' '))
+).map(p => {
+  const secoes: PautaSection[] = p.conteudo ?? [];
+  const perguntas: PautaFaq[] = p.faqs ?? [];
+  const trecho = (padrao: RegExp) => {
+    const secao = secoes.find(s => padrao.test(s.heading ?? ''));
+    return secao?.bullets?.[0] || secao?.paragraphs?.[0] || perguntas.find(f => padrao.test(f.pergunta))?.resposta;
+  };
+  const reconhecer = limpar(trecho(/reconhecer|identificar|sinais|como funciona/i) || p.subtitulo);
+  const proteger = p.acoes?.join(' ') || trecho(/proteg|proteção|evitar|prevenir|o que fazer|não cair/i)
+    || p.tldr?.find((t: string) => /não clique|confirme|verifique|denuncie|desconfie|evite/i.test(t));
+  const link = '/pauta/' + p.slug;
+  const orientacao = proteger ? limpar(proteger) : '';
+  const mensagem = [limpar(p.titulo), reconhecer, orientacao, 'https://olhapauta.com.br' + link].filter(Boolean).join('\n\n');
+  return { link, titulo: limpar(p.titulo), reconhecer, orientacao, compartilhar: 'https://wa.me/?text=' + encodeURIComponent(mensagem),
+    data: new Date(p.published_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: 'numeric', month: 'long' }) };
+});
+---
+<BaseLayout title="Radar de golpes com IA" description="Veja os golpes e fraudes digitais dos últimos sete dias, como reconhecer os sinais e como proteger sua família." canonicalPath="/radar-de-golpes">
+  <article class="mx-auto max-w-3xl px-5 py-12 sm:py-20">
+    <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">Radar de golpes com IA</h1>
+    <p class="mt-4 text-lg opacity-75">Golpes com inteligência artificial e outras fraudes digitais que apareceram nas pautas dos últimos sete dias.</p>
+    {!alertas.length && <p class="mt-10 rounded-2xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)] p-6">{resultado?.data ? 'Nenhum alerta publicado nos últimos sete dias.' : 'Não foi possível carregar os alertas. Tente novamente mais tarde.'}</p>}
+    {alertas.map(a => (
+      <section class="mt-9 border-t border-[var(--color-rule)] pt-8 dark:border-[var(--color-dark-rule)]">
+        <p class="text-sm opacity-75">{a.data}</p>
+        <h2 class="mt-2 text-2xl font-bold tracking-tight"><a href={a.link} class="hover:underline">{a.titulo}</a></h2>
+        <h3 class="mt-5 font-semibold">Como reconhecer</h3>
+        <p class="mt-1 leading-relaxed opacity-85">{a.reconhecer}</p>
+        {a.orientacao && (<>
+          <h3 class="mt-4 font-semibold">Como se proteger</h3>
+          <p class="mt-1 leading-relaxed opacity-85">{a.orientacao}</p>
+        </>)}
+        <div class="mt-6 flex flex-wrap items-center gap-5 text-sm font-semibold">
+          <a href={a.compartilhar} target="_blank" rel="noopener noreferrer" class="rounded-full bg-emerald-800 px-5 py-3 text-white hover:bg-emerald-900">Mandar no WhatsApp da família</a>
+          <a href={a.link} class="underline underline-offset-4">Ler pauta completa</a>
+        </div>
+      </section>
+    ))}
+  </article>
+</BaseLayout>

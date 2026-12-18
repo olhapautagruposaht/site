@@ -34,7 +34,12 @@ export async function getImagesBinding(): Promise<ImagesBinding | null> {
   }
 }
 
-const toStream = (bytes: Uint8Array) => new Blob([bytes]).stream();
+const toStream = (bytes: Uint8Array) => {
+  const view = bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : bytes.slice();
+  return new Blob([view]).stream();
+};
 
 export async function toWebp(images: ImagesBinding, bytes: Uint8Array, transform: Record<string, unknown>) {
   const result = await images.input(toStream(bytes)).transform(transform).output({ format: 'image/webp', quality: 82 });

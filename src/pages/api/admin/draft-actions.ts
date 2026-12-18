@@ -49,12 +49,13 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
   const gen = await call('/api/admin/generate', {
     topic: `${draft.titulo}. ${draft.subtitulo ?? ''}`.slice(0, 1000),
-    trilha: draft.trilha, foco: 'discover', use_web_search: true, source_urls: draft.source_urls ?? [],
+    trilha: draft.trilha, angulo_tipo: draft.angulo, formato: draft.angulo, foco: 'discover', use_web_search: true, source_urls: draft.source_urls ?? [],
   });
   if (!gen.ok) return respond({ ok: false, error: `Reescrita: ${gen.data?.error ?? `HTTP ${gen.status}`}` }, 502);
 
   // Mantém capa, autoria e endereço do rascunho; troca o texto pela versão nova.
   const merged = {
+    veredito: null, brasil: null, acoes: null,
     ...gen.data.draft,
     id: draft.id,
     slug: titleSlug(gen.data.draft.titulo) || draft.slug,

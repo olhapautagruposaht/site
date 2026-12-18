@@ -111,8 +111,9 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       lastError = '';
     } catch (err) {
       lastError = err instanceof Error ? err.message : 'Falha inesperada.';
-      state = { ...state, attempts: (state.attempts ?? 0) + 1 };
-      if (state.attempts >= 2) {
+      const attempts = (state.attempts ?? 0) + 1;
+      state = { ...state, attempts };
+      if (attempts >= 2) {
         result = { status: 'error', titulo: state.idea?.titulo, trilha: state.idea?.trilha ?? state.slot.trilha, message: lastError };
       }
       break; // espera a próxima chamada para tentar de novo

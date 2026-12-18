@@ -1,4 +1,5 @@
 ---
+import { ptax, reais, dolares } from '../../lib/ptax';
 import { PAUTA_REDIRECTS } from '../../data/redirects';
 import { coverImageSet, imageSrcset } from '../../lib/image-variants';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -22,6 +23,10 @@ if (!found) {
 }
 
 const pauta = found;
+const brasil = pauta.brasil;
+const cambio = brasil?.preco_usd != null ? await ptax() : null;
+const respostas = { sim: 'Sim', nao: 'Não', parcial: 'Parcial', incerto: 'Incerto' };
+const selos = { vale: 'Vale a pena', espere: 'Espere', fuja: 'Fuja' };
 const firstSection = pauta.conteudo[0];
 const plainOpening = firstSection && !firstSection.image &&
   !firstSection.subsections?.length && !firstSection.quote && !firstSection.callout && !firstSection.bullets?.length &&
@@ -280,7 +285,7 @@ const jsonLd = {
   googleNewsSwg={true}
   preloadImage={{ src: pauta.imagem.url, srcset: imageSrcset(pauta.imagem.url), sizes: '(min-width: 720px) 700px, 100vw' }}
 >
-  <article class="mx-auto max-w-[980px] px-5 pt-4 sm:pt-16">
+  <article data-angulo={pauta.angulo} class="mx-auto max-w-[980px] px-5 pt-4 sm:pt-16">
     <div class="max-sm:flex max-sm:flex-col">
     <header class="mx-auto max-w-[650px] max-sm:contents">
       <div class="text-[12px] leading-snug text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
@@ -314,6 +319,18 @@ const jsonLd = {
       <p class="mt-5 text-[19px] sm:text-[21px] leading-[1.42] tracking-[-0.015em] text-[var(--color-ink)]/85 dark:text-[var(--color-dark-ink)]/85">
         {pauta.subtitulo}
       </p>
+
+      {pauta.veredito && (
+        <aside aria-label="Veredito" class="mt-4 text-[15px] leading-relaxed">
+          <strong class:list={['mr-2 inline-block rounded-full px-3 py-1 text-sm',
+            { vale: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
+              espere: 'bg-amber-500/10 text-amber-900 dark:text-amber-300',
+              fuja: 'bg-red-500/10 text-red-800 dark:text-red-300' }[pauta.veredito.selo]]}>
+            {selos[pauta.veredito.selo]}
+          </strong>
+          {pauta.veredito.motivo}
+        </aside>
+      )}
 
       <!-- Fonte preferida no Google: quem marca passa a ver mais o OlhaPauta nas Principais notícias -->
       <a
@@ -508,6 +525,15 @@ const jsonLd = {
       )}
     </div>
     <div class="mx-auto max-w-[650px] mt-8">
+      {brasil && (
+        <aside class="mb-6 space-y-2 rounded-2xl border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] p-5 text-sm leading-relaxed">
+          <h2 class="text-base font-semibold">Funciona no Brasil?</h2>
+          <p>Disponível no Brasil? <strong>{respostas[brasil.disponivel]}</strong> · Em português? <strong>{respostas[brasil.portugues]}</strong></p>
+          {brasil.preco_usd != null && <p>{dolares(brasil.preco_usd)}{cambio && `, cerca de ${reais(brasil.preco_usd * cambio.venda)} hoje (cotação do Banco Central), sem IOF`}</p>}
+          {brasil.preco_brl_oficial != null && <p>Preço oficial no Brasil de {reais(brasil.preco_brl_oficial)}</p>}
+          {brasil.observacao && <p>{brasil.observacao}</p>}
+        </aside>
+      )}
       <aside
         aria-label="Resumo da pauta"
         class="rounded-2xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)] p-6 sm:p-7"
@@ -645,6 +671,15 @@ const jsonLd = {
           </section>
         ))}
       </div>
+
+      {pauta.acoes?.length && (
+        <aside class="mt-9 rounded-2xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)] p-6">
+          <h2 class="text-lg font-semibold tracking-tight">O que fazer agora</h2>
+          <ol class="mt-3 list-decimal space-y-2 pl-5 leading-relaxed marker:font-semibold">
+            {pauta.acoes.map(acao => <li class="pl-1">{acao}</li>)}
+          </ol>
+        </aside>
+      )}
 
       {/* FAQ Section for SEO + AIO + GEO */}
       {pauta.faqs && pauta.faqs.length > 0 && (

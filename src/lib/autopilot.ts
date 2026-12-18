@@ -135,7 +135,7 @@ export function dueSlots(config: AutopilotConfig, runs: AutopilotRun[], now = ne
 
 type Call = (path: string, body: unknown) => Promise<{ ok: boolean; status: number; data: any }>;
 
-export type Handler = (ctx: any) => Promise<Response>;
+export type Handler = (ctx: any) => Response | Promise<Response>;
 
 /** Chama os handlers das rotas diretamente (um Worker não consegue fazer fetch no próprio domínio: dá erro 522). */
 export function makeCaller(origin: string, apiKey: string, handlers: Record<string, Handler>, ctx: { cookies: unknown; locals: unknown }): Call {

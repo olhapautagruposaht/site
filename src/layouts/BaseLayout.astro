@@ -4,6 +4,10 @@ import '../styles/global.css';
 import { TRILHAS } from '../data/pautas';
 import CookieBanner from '../components/CookieBanner.astro';
 
+const guias = [
+  { href: '/radar-de-golpes', nome: 'Radar de golpes' },
+];
+
 interface Props {
   title: string;
   description: string;
@@ -99,7 +103,7 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
     <link rel="preconnect" href="https://travyowpjigplzflvtxb.supabase.co" crossorigin />
 
     {jsonLd && (
-      <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+      <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />
     )}
 
     {googleNewsSwg && (
@@ -201,7 +205,9 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
             window.gtag('js', new Date());
             window.gtag('config', gaId, { send_page_view: false });
             document.addEventListener('astro:page-load', () => {
+              const angulo = document.querySelector('article[data-angulo]')?.dataset.angulo;
               window.gtag('event', 'page_view', {
+                ...(angulo ? { angulo } : {}),
                 page_title: document.title,
                 page_location: window.location.href,
                 page_path: window.location.pathname + window.location.search,
@@ -298,7 +304,7 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
 
         <!-- Right: Subtle links + Soft Search Pill + Minimal Theme Toggle -->
         <div class="flex items-center gap-5 sm:gap-6">
-          <nav class="hidden md:flex items-center gap-6" aria-label="Pautas por editoria">
+          <nav class="hidden md:flex items-center gap-3 lg:gap-6" aria-label="Pautas por editoria">
             {TRILHAS.map((trilha) => (
               <a
                 href={`/pautas/${trilha.slug}`}
@@ -308,6 +314,7 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
                 {trilha.nome}
               </a>
             ))}
+            {guias.map(g => <a href={g.href} class="hidden lg:inline text-xs opacity-75 hover:opacity-100">{g.nome}</a>)}
           </nav>
 
           <button
@@ -388,7 +395,7 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
               />
             </a>
             <p class="mt-4 max-w-[34ch] text-[14px] leading-relaxed">
-              Publicação independente sobre Inteligência Artificial. Análises claras, guias práticos e leitura organizada, sem ruído.
+              Publicação independente sobre inteligência artificial e tecnologia. Análises claras, guias práticos e leitura organizada, sem ruído.
             </p>
 
             <form data-newsletter-form data-source="footer" class="mt-8 max-w-[380px]" novalidate>
@@ -426,6 +433,7 @@ const gaId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID || 'G-FYRPWM4X4W';
                     <a href={`/pautas/${trilha.slug}`} data-astro-prefetch="viewport" class="op-footer-link">{trilha.nome}</a>
                   </li>
                 ))}
+                {guias.map(g => <li><a href={g.href} class="op-footer-link">{g.nome}</a></li>)}
               </ul>
             </div>
 
