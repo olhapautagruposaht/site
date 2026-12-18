@@ -59,6 +59,11 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
       status: row.status as string,
     }));
+    // Temas que o piloto descartou hoje por repetir assunto (não foram salvos no acervo).
+    const avoid = Array.isArray(body?.avoid) ? (body.avoid as unknown[]) : [];
+    for (const titulo of avoid.slice(0, 30)) {
+      if (typeof titulo === 'string' && titulo.trim()) archive.push({ titulo: titulo.slice(0, 300), tags: [], status: 'discarded' });
+    }
 
     // Sinais do watchdog das últimas 24h (a tabela pode ainda não existir: segue sem eles)
     let signals: Awaited<ReturnType<typeof topSignals>> = [];

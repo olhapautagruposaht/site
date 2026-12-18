@@ -96,11 +96,14 @@ export function checkEditorialStyle(draft: Partial<PautaPayload>): StyleReport {
 
   // 2. Título: curto o bastante para o Discover e sem fórmula
   const title = (draft.titulo ?? '').trim();
-  // Manchete no padrão dos sites de maior audiência no Discover: frase completa e específica, de 80 a 130 caracteres.
-  if (title.length < 60 || title.length > 140 || TITLE_FORMULAS.test(title) || /[.]\s*$/.test(title)) serious = true;
-  if (title.length < 60) fixes.push(`Título curto demais (${title.length} caracteres): escreva uma frase completa de 80 a 130 caracteres com quem fez, o quê, um número ou lugar concreto e a consequência.`);
-  if (title.length > 140) fixes.push(`Encurte o título para até 130 caracteres (hoje tem ${title.length}), mantendo o fato e a consequência.`);
-  if (title.length > 160) blockers.push(`Título com ${title.length} caracteres: longo demais até para o Discover.`);
+  // Manchete direta de 55 a 90 caracteres, uma ideia só. Os títulos de 120+ caracteres com "X mostra, mas Y aponta"
+  // ficavam cortados na busca e não renderam clique (dez/2026: 0 cliques no Google em 28 dias).
+  const twoFacts = titleJoinsTwoFacts(title);
+  if (title.length < 45 || title.length > 95 || twoFacts || TITLE_FORMULAS.test(title) || /[.]\s*$/.test(title)) serious = true;
+  if (title.length < 45) fixes.push(`Título curto demais (${title.length} caracteres): escreva uma frase de 55 a 90 caracteres com quem fez, o quê e um dado concreto ou a consequência.`);
+  if (title.length > 95) fixes.push(`Encurte o título para 55 a 90 caracteres (hoje tem ${title.length}): fique com o fato mais importante e leve o resto para o subtítulo.`);
+  if (twoFacts) fixes.push('O título junta dois fatos ou números ("X mostra..., mas Y aponta..."): fique com um só e leve o contraste para o subtítulo.');
+  if (title.length > 120) blockers.push(`Título com ${title.length} caracteres: longo demais, fica cortado no Google.`);
   const formula = title.match(TITLE_FORMULAS);
   if (formula) fixes.push(`Tire do título a fórmula "${formula[1]}" e diga diretamente o fato ou a consequência.`);
   if (/[.]\s*$/.test(title)) fixes.push('Título não termina com ponto final.');
@@ -134,11 +137,18 @@ export function checkEditorialStyle(draft: Partial<PautaPayload>): StyleReport {
  * Problemas objetivos de um título candidato (usado na etapa que gera e escolhe entre 5 títulos).
  * `bodyText` é o texto da matéria: números do título precisam aparecer nele, para o título não prometer o que o texto não sustenta.
  */
+/** "X mostra 47%, mas Y aponta 19 milhões": dois fatos no mesmo título, ou números demais. */
+export function titleJoinsTwoFacts(title: string): boolean {
+  const numbers = (title.match(/\d+(?:[.,]\d+)*/g) ?? []).length;
+  return numbers >= 3 || (/(?<![\p{L}])mas(?![\p{L}])/iu.test(title) && numbers >= 2);
+}
+
 export function titleProblems(title: string, bodyText: string): string[] {
   const problems: string[] = [];
   const t = title.trim();
-  if (t.length < 70) problems.push('curto demais');
-  if (t.length > 135) problems.push('longo demais');
+  if (t.length < 50) problems.push('curto demais');
+  if (t.length > 95) problems.push('longo demais');
+  if (titleJoinsTwoFacts(t)) problems.push('junta dois fatos');
   if (TITLE_FORMULAS.test(t)) problems.push('usa fórmula');
   if (/[.]\s*$/.test(t)) problems.push('termina com ponto');
   if ((t.match(/:/g) ?? []).length > 1) problems.push('mais de um dois-pontos');

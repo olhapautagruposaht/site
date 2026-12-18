@@ -17,6 +17,9 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   try {
     const result = await runTrendWatch(client, {
       youtubeKey: getRuntimeEnv(locals, 'YOUTUBE_API_KEY'),
+      bluesky: getRuntimeEnv(locals, 'BLUESKY_HANDLE') && getRuntimeEnv(locals, 'BLUESKY_APP_PASSWORD')
+        ? { handle: getRuntimeEnv(locals, 'BLUESKY_HANDLE')!, password: getRuntimeEnv(locals, 'BLUESKY_APP_PASSWORD')! }
+        : undefined,
       telegram: token && chatId ? { token, chatId } : undefined,
     });
     return respond({ ok: true, ...result });

@@ -9,7 +9,7 @@ import {
 import {
   TRILHA_LABELS,
   evaluatePautaQuality,
-  slugify,
+  slugify, titleSlug,
   type PautaPayload,
 } from '../../../lib/editorial-validator';
 import {
@@ -111,8 +111,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.production_id)
       ? payload.production_id.toLowerCase() : undefined;
     const autoSchedule = status === 'published' && payload.auto_schedule;
-    const jsonError = (error: string, status: number, blockers?: string[]) =>
-      new Response(JSON.stringify({ ok: false, error, blockers, quality }), {
+    const jsonError = (error: string, status: number, blockers?: string[], extra: Record<string, unknown> = {}) =>
+      new Response(JSON.stringify({ ok: false, error, blockers, quality, ...extra }), {
         status, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
       });
     const lookupProduction = async () => productionId
@@ -183,7 +183,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     }
 
     const trilha = payload.trilha || 'ia';
-    const slug = (payload.slug ? slugify(payload.slug) : slugify(payload.titulo || '')) || `pauta-${Date.now()}`;
+    const slug = (payload.slug ? slugify(payload.slug) : titleSlug(payload.titulo || '')) || `pauta-${Date.now()}`;
 
     const record: Record<string, unknown> = {
       ...(productionId ? { id: productionId } : {}),
@@ -280,7 +280,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         const duplicate = findSimilarTitle(payload.titulo, archive.data ?? []);
         if (duplicate) {
           const message = 'Já existe uma pauta publicada ou agendada com título muito parecido.';
-          return jsonError(message, 422, [message]);
+          return jsonError(message, 422, [message], { duplicate: true });
         }
         // Mesmo assunto contado com outras palavras nas últimas 3 semanas (ex.: duas pautas sobre o mesmo ranking).
         if (attempt === 0) {
@@ -293,7 +293,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
           })), (payload.tags ?? []).join(' '));
           if (sameTopic) {
             const message = `O OlhaPauta já cobriu este assunto nas últimas 3 semanas: "${sameTopic.titulo}". Escolha outro ângulo ou atualize a pauta existente.`;
-            return jsonError(message, 422, [message]);
+            return jsonError(message, 422, [message], { duplicate: true });
           }
         }
         // Leave room for the network round trip before the database enforces its 10-minute minimum.

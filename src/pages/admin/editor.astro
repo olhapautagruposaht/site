@@ -598,6 +598,14 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 96);
+    // Endereço de pauta nova: sem palavras vazias e até 70 caracteres (igual a titleSlug no servidor).
+    const SLUG_STOP = new Set(['a', 'o', 'as', 'os', 'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas', 'para', 'por', 'com', 'que', 'um', 'uma', 'se', 'ao', 'aos', 'mas', 'ja', 'seu', 'sua']);
+    const titleSlug = (title) => {
+      const words = slugify(title).split('-').filter(Boolean).filter((w, i) => i === 0 || !SLUG_STOP.has(w));
+      let out = '';
+      for (const w of words) { if ((out ? out.length + 1 : 0) + w.length > 70) break; out = out ? `${out}-${w}` : w; }
+      return out || slugify(title).slice(0, 70);
+    };
 
     const $ = (id) => document.getElementById(id);
 
@@ -868,7 +876,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
         status: statusOverride || $('f-status').value,
         destaque: $('f-destaque').checked,
         titulo: $('f-titulo').value.trim(),
-        slug: $('f-slug').value.trim() || slugify($('f-titulo').value),
+        slug: $('f-slug').value.trim() || titleSlug($('f-titulo').value),
         subtitulo: $('f-subtitulo').value.trim(),
         resumo_curto: $('f-resumo').value.trim(),
         imagem_url: $('f-imagem-url').value.trim(),
@@ -964,7 +972,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       },
       {
         test: /Título muito curto/i, where: 'Título e resumo › Título', target: 'f-titulo',
-        how: 'Escreva um título com 80 a 130 caracteres: frase completa com fato, número ou lugar e consequência.', resolved: () => $('f-titulo').value.trim().length >= 15,
+        how: 'Escreva um título de 55 a 90 caracteres com uma ideia só: quem, o fato e um dado concreto ou a consequência.', resolved: () => $('f-titulo').value.trim().length >= 15,
       },
       {
         test: /Subtítulo/i, where: 'Título e resumo › Subtítulo', target: 'f-subtitulo',
@@ -1259,7 +1267,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       if (typeof data.destaque === 'boolean') $('f-destaque').checked = data.destaque;
       if (data.titulo) $('f-titulo').value = data.titulo;
       if (data.slug) $('f-slug').value = data.slug;
-      else if (data.titulo) $('f-slug').value = slugify(data.titulo);
+      else if (data.titulo) $('f-slug').value = titleSlug(data.titulo);
       if (data.subtitulo) $('f-subtitulo').value = data.subtitulo;
       if (data.resumo_curto) $('f-resumo').value = data.resumo_curto;
       if (data.imagem_url) $('f-imagem-url').value = data.imagem_url;
@@ -1347,7 +1355,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
     };
 
     $('f-titulo').addEventListener('input', () => {
-      if (!slugTouched) $('f-slug').value = slugify($('f-titulo').value);
+      if (!slugTouched) $('f-slug').value = titleSlug($('f-titulo').value);
       updateQuality();
     });
     $('f-slug').addEventListener('input', () => { slugTouched = true; });
@@ -1674,7 +1682,7 @@ const rhythm = getEditorialRhythmMetrics(allScheduleRows, new Date(), dailyLimit
       });
       if (!response.ok || !data.ok) throw new Error(data.error || 'Não foi possível gerar o texto.');
       const draft = {
-        ...data.draft, slug: slugify(data.draft.titulo), status: 'draft',
+        ...data.draft, slug: titleSlug(data.draft.titulo), status: 'draft',
         production_id: crypto.randomUUID(),
       };
       const blockers = [...(data.review?.blockers || [])];

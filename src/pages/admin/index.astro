@@ -6,6 +6,7 @@ import {
   formatBrtDateTime,
   getEditorialRhythmMetrics,
   isScheduledPauta,
+  primeSlotLabels,
 } from '../../lib/editorial-schedule';
 
 const auth = await isAdminAuthenticated(Astro.request, Astro.cookies, Astro.locals);
@@ -31,8 +32,24 @@ if (client) {
 }
 
 const now = new Date();
-const dailyLimit = client ? (await loadConfig(client)).daily_limit : 3;
+const autopilot = client ? await loadConfig(client) : null;
+const dailyLimit = autopilot?.daily_limit ?? 3;
 const rhythm = getEditorialRhythmMetrics(pautas, now, dailyLimit);
+const slotLabels = primeSlotLabels(dailyLimit);
+// Piloto para de produzir quando a fila de agendadas passa do limite: o painel avisa em vez de ficar em silêncio.
+const queueFull = Boolean(autopilot?.enabled && rhythm.scheduledTotal >= (autopilot?.max_queue ?? 99));
+const daysToDrain = Math.ceil((rhythm.scheduledTotal - (autopilot?.max_queue ?? 0) + 1) / Math.max(1, dailyLimit));
+
+// Por que cada rascunho parou: o piloto grava o motivo da revisão na execução que gerou a pauta.
+const draftReasons = new Map<string, string>();
+const draftIds = pautas.filter((p) => p.status === 'draft').map((p) => String(p.id));
+if (client && draftIds.length) {
+  const { data: runs } = await client.from('autopilot_runs').select('pauta_id, message, created_at')
+    .in('pauta_id', draftIds).order('created_at', { ascending: true });
+  for (const r of runs ?? []) {
+    if (r.pauta_id && r.message) draftReasons.set(r.pauta_id, String(r.message).replace(/^Salva como rascunho:\s*/, ''));
+  }
+}
 
 const statusLabels: Record<string, { label: string; cls: string }> = {
   published: { label: 'Publicada', cls: 'bg-emerald-100 text-emerald-800' },
@@ -99,8 +116,13 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
         Próximo horário livre: <span id="next-prime-slot" class="text-[#D92B2B]">{rhythm.nextSlotNormal.label}</span>
       </p>
       <p class="mt-1 text-xs text-black/55">
-        Janelas automáticas: <strong>08h00</strong>, <strong>12h30</strong> e <strong>18h30</strong> (BRT).
+        {slotLabels.length} horários por dia (BRT): {slotLabels.join(', ')}.
       </p>
+      {queueFull && (
+        <p class="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+          Piloto pausado: fila com {rhythm.scheduledTotal}, limite {autopilot?.max_queue}. Volta a escrever em cerca de {daysToDrain} dia(s), quando a fila baixar.
+        </p>
+      )}
     </div>
 
     <div class="rounded-3xl border border-black/10 bg-white p-5">
@@ -114,7 +136,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
       <p class="mt-2 text-xs text-black/65 leading-relaxed">
         {rhythm.oldestRecentCheckNeeded
           ? 'Você tem pautas com mais de 3 dias. Confira se já indexaram; se alguma travou, ative o Modo Cautela.'
-          : 'Se notar pautas sem indexar por mais de 3 dias, ative o Modo Cautela para reduzir automaticamente para 2/dia (08h00 e 18h30).'}
+          : 'Se notar pautas sem indexar por mais de 3 dias, ative o Modo Cautela para reduzir automaticamente para 2/dia.'}
       </p>
       <a
         href="https://search.google.com/search-console/index?resource_id=sc-domain:olhapauta.com.br"
@@ -290,7 +312,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <p class="text-sm font-bold text-[#1D1D1F]">Rascunhos: <span id="drafts-count">{pautas.filter((p) => p.status === 'draft').length}</span></p>
-        <p class="mt-1 text-xs text-black/60">Publique todos agora ou distribua nos horários nobres (08h00, 12h30, 18h30; 2/dia no Modo Cautela). Rascunhos reprovados no Quality Gate ou sem capa válida são pulados e listados.</p>
+        <p class="mt-1 text-xs text-black/60">Cada rascunho mostra por que parou. Use "Corrigir com IA" para reescrever atacando esse problema (se passar na revisão, já agenda). O agendamento em lote pula rascunhos que repetem assunto, reprovados no Quality Gate ou sem capa válida.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button id="drafts-schedule-btn" type="button" class="rounded-full bg-[#D92B2B] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer">Agendar todos nos horários nobres</button>
@@ -391,6 +413,11 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
                 </div>
                 <h2 class="mt-1.5 truncate text-base font-bold text-[#1D1D1F]">{p.titulo}</h2>
                 <p class="mt-0.5 truncate text-xs text-black/50">/pauta/{p.slug}</p>
+                {p.status === 'draft' && (
+                  <p class="mt-1 text-xs font-medium text-amber-800" data-reason-for={p.id}>
+                    {draftReasons.get(String(p.id)) ? `Parou porque: ${draftReasons.get(String(p.id))}` : 'Rascunho manual (sem revisão automática registrada).'}
+                  </p>
+                )}
               </div>
 
               <div class="flex shrink-0 items-center gap-2 text-xs font-semibold">
@@ -402,6 +429,22 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
                   >
                     Ver ↗
                   </a>
+                )}
+                {p.status === 'draft' && (
+                  <>
+                    <button type="button" data-draft-action="fix" data-id={p.id}
+                      class="draft-action rounded-full bg-[#D92B2B] px-3 py-1.5 text-white hover:opacity-90 disabled:opacity-50 cursor-pointer">
+                      Corrigir com IA
+                    </button>
+                    <button type="button" data-draft-action="schedule" data-id={p.id}
+                      class="draft-action rounded-full border border-black/15 px-3 py-1.5 text-black/75 hover:bg-black/5 disabled:opacity-50 cursor-pointer">
+                      Agendar mesmo assim
+                    </button>
+                    <button type="button" data-draft-action="archive" data-id={p.id}
+                      class="draft-action rounded-full border border-black/15 px-3 py-1.5 text-black/75 hover:bg-black/5 disabled:opacity-50 cursor-pointer">
+                      Arquivar
+                    </button>
+                  </>
                 )}
                 <a
                   href={`/admin/editor?id=${p.id}`}
@@ -426,6 +469,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
 
   <script define:vars={{
     publishedToday: rhythm.publishedToday,
+    dailyLimit,
     nextNormalLabel: rhythm.nextSlotNormal.label,
     nextCautionLabel: rhythm.nextSlotCaution.label,
   }}>
@@ -436,7 +480,7 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
     const nextSlotEl = document.getElementById('next-prime-slot');
 
     const applyCautionUi = (caution) => {
-      const limit = caution ? 2 : 3;
+      const limit = caution ? Math.min(2, dailyLimit) : dailyLimit;
       if (badge) {
         badge.textContent = `${publishedToday} / ${limit} hoje`;
         badge.className = `rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -481,6 +525,44 @@ const statusLabels: Record<string, { label: string; cls: string }> = {
         rows.forEach((row) => {
           row.style.display = st === 'all' || row.dataset.rowStatus === st ? '' : 'none';
         });
+      });
+    });
+
+    document.querySelectorAll('.draft-action').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const action = btn.dataset.draftAction;
+        const reason = document.querySelector(`[data-reason-for="${CSS.escape(id)}"]`);
+        const asks = {
+          fix: 'Reescrever com IA atacando o motivo do bloqueio? Leva de 1 a 3 minutos. Se passar na revisão, já agenda.',
+          schedule: 'Agendar este rascunho no próximo horário livre, mesmo com o alerta da revisão?',
+          archive: 'Arquivar este rascunho? Ele sai da lista e não vai ao ar (nada é apagado).',
+        };
+        if (!confirm(asks[action])) return;
+        const group = btn.parentElement.querySelectorAll('.draft-action');
+        group.forEach((b) => (b.disabled = true));
+        const original = btn.textContent;
+        btn.textContent = action === 'fix' ? 'Reescrevendo…' : 'Aguarde…';
+        try {
+          const res = action === 'schedule'
+            ? await fetch('/api/admin/publish-drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'schedule', ids: [id] }) })
+            : await fetch('/api/admin/draft-actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
+          const d = await res.json();
+          if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+          if (action === 'schedule') {
+            if (d.skipped?.length) throw new Error(d.skipped[0].reason);
+            if (reason) reason.textContent = `Agendada: ${d.done?.[0]?.when ?? ''}`;
+          } else if (reason) {
+            reason.textContent = d.message;
+          }
+          if (action !== 'fix' || d.result !== 'draft') setTimeout(() => window.location.reload(), 1500);
+          else group.forEach((b) => (b.disabled = false));
+        } catch (err) {
+          if (reason) reason.textContent = `Não deu: ${err.message}`;
+          group.forEach((b) => (b.disabled = false));
+        } finally {
+          btn.textContent = original;
+        }
       });
     });
 

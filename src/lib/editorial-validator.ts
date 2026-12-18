@@ -61,6 +61,23 @@ export const TRILHA_LABELS: Record<TrilhaSlug, string> = {
   guias: 'Guias',
 };
 
+const SLUG_STOP = new Set(['a', 'o', 'as', 'os', 'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas', 'para', 'por', 'com', 'que', 'um', 'uma', 'se', 'ao', 'aos', 'mas', 'ja', 'seu', 'sua']);
+
+/**
+ * Endereço de pauta nova a partir do título: sem palavras vazias e com até 70 caracteres, cortado em palavra inteira.
+ * Endereços longos (100+ caracteres) ficam cortados na busca e pioram o clique. Pautas já publicadas mantêm o slug.
+ */
+export function titleSlug(title: string): string {
+  const words = slugify(title).split('-').filter(Boolean);
+  const kept = words.filter((w, i) => i === 0 || !SLUG_STOP.has(w));
+  let out = '';
+  for (const w of kept) {
+    if ((out ? out.length + 1 : 0) + w.length > 70) break;
+    out = out ? `${out}-${w}` : w;
+  }
+  return out || slugify(title).slice(0, 70);
+}
+
 export function slugify(text: string): string {
   return text
     .normalize('NFD')
@@ -133,8 +150,8 @@ export function evaluatePautaQuality(p: Partial<PautaPayload>): QualityReport {
   const titleLen = (p.titulo || '').trim().length;
   checks.push({
     id: 'title',
-    label: 'Título (H1 único · 40 a 105 caracteres)',
-    status: titleLen >= 70 && titleLen <= 135 ? 'pass' : titleLen >= 15 ? 'warn' : 'fail',
+    label: 'Título (H1 único · 55 a 90 caracteres)',
+    status: titleLen >= 50 && titleLen <= 95 ? 'pass' : titleLen >= 15 ? 'warn' : 'fail',
     detail: `${titleLen} caracteres.`,
   });
   if (titleLen < 15) blockers.push('Título muito curto ou vazio.');

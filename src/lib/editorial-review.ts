@@ -283,3 +283,31 @@ export function ensureSourceLink<T extends { conteudo: DraftSection[] }>(draft: 
   target.paragraphs![0] = `${target.paragraphs![0].replace(/\s+$/, '')} (Fonte: [${host}](${href}).)`;
   return { ...draft, conteudo: clone };
 }
+
+/**
+ * Como corrigir cada bloqueio da revisão. A reescrita recebia só a lista de pendências e repetia o erro;
+ * com a instrução específica, a IA ataca o problema (ex.: corta a afirmação sem trecho na ficha).
+ */
+const FIX_GUIDE: [RegExp, string][] = [
+  [/conferência|ligar todas as alegações/i,
+    'PRECISÃO: releia cada afirmação factual (números, datas, nomes, cargos, valores, prazos). Se ela não estiver dita com essas palavras num trecho da ficha de fontes, corte a frase ou reescreva só o que a fonte diz, atribuindo ("segundo [Fonte](url)"). Na dúvida, corte. Não acrescente nenhum fato novo.'],
+  [/número do título|promessa do título/i,
+    'TÍTULO: use no título apenas números e fatos que aparecem literalmente num trecho da ficha. Se o número não está na ficha, troque por um que esteja ou tire o número do título.'],
+  [/acrescentar informação|utilidade/i,
+    'ORIGINALIDADE: além de relatar, acrescente o que nenhuma fonte diz sozinha: o que muda para o leitor brasileiro, quanto custa ou quanto tempo leva, o limite ou o risco, e um passo prático. Sem inventar dados.'],
+  [/gancho/i,
+    'GANCHO: o título e a primeira frase precisam trazer o fato mais concreto e novo (quem, o quê, número ou consequência), não um contexto genérico.'],
+  [/promessa feita no título/i,
+    'ENTREGA: responda logo no começo exatamente o que o título promete; se não der para cumprir com as fontes, ajuste o título.'],
+  [/sequência clara|repetição/i,
+    'CLAREZA: corte frases que repetem ideia já dita e parágrafos de preenchimento; cada intertítulo traz uma informação nova.'],
+  [/expressões típicas/i,
+    'ESTILO: troque expressões genéricas de texto automático ("cenário", "vale destacar", "em um mundo cada vez mais") por frases diretas e concretas.'],
+  [/links de fontes consultadas/i,
+    'LINKS: cite só links da ficha de fontes, no formato [Nome da Fonte](url), junto da afirmação que ele sustenta.'],
+];
+
+export function fixInstructions(blockers: string[]): string {
+  const lines = FIX_GUIDE.filter(([pattern]) => blockers.some((b) => pattern.test(b))).map(([, how]) => `- ${how}`);
+  return lines.length ? `COMO CORRIGIR:\n${lines.join('\n')}` : '';
+}

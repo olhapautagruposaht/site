@@ -113,6 +113,12 @@ const PRIME_SLOTS_BY_LIMIT: Record<number, { h: number; m: number; label: string
   ],
 };
 
+/** Horários reais do calendário para uma meta diária (ex.: "06h30, 07h30, ..."), para o painel não mostrar janelas antigas. */
+export function primeSlotLabels(dailyLimit: number): string[] {
+  const n = Math.max(1, Math.min(MAX_DAILY_LIMIT, Math.round(dailyLimit)));
+  return (PRIME_SLOTS_BY_LIMIT[n] || PRIME_SLOTS_BY_LIMIT[3]).map((slot) => slot.label);
+}
+
 /** Máximo de pautas por dia. Os horários acima mantêm pelo menos 60 min entre si (regra do banco, migration 011). */
 export const MAX_DAILY_LIMIT = 12;
 export const MIN_GAP_MINUTES = 60;

@@ -78,7 +78,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     '',
     `Publicadas hoje: ${published.data?.length ?? 0}`,
     `Agendadas para amanhã: ${scheduled.count ?? 0}`,
-    `Piloto: ${count('ok')} agendadas, ${count('draft')} rascunhos, ${count('error')} falhas, ${count('skipped')} puladas`,
+    `Piloto: ${count('ok')} agendadas, ${count('draft')} rascunhos, ${count('discarded')} descartadas por repetir assunto, ${count('error')} falhas, ${count('skipped')} puladas`,
     ...(errors.length ? [`Falhas: ${errors.join(' | ').slice(0, 300)}`] : []),
     ...(moneyLines.length ? ['', ...moneyLines] : []),
     ...(indexLines.length ? ['', ...indexLines] : []),

@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom';
 import * as v from 'valibot';
 import { autoLinkInternal } from './auto-links';
 import { ART_DIRECTOR_BRIEF, COVER_BRIEF_PT, coverPrompt } from './cover-direction';
-import { draftSchema, ensureOpening, ensureSourceLink, stripUnknownLinks, findSimilarTitle, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
+import { draftSchema, ensureOpening, ensureSourceLink, fixInstructions, stripUnknownLinks, findSimilarTitle, findSimilarTopic, reviewDraft, reviewSchema, type SourceEvidence } from './editorial-review';
 import type { PautaPayload } from './editorial-validator';
 import { FORMATOS, type FormatoEditorial } from './editorial-formats';
 import { checkEditorialStyle, ticsIn, titleProblems } from './editorial-style';
@@ -74,7 +74,7 @@ REGRAS OBRIGATÓRIAS (NUNCA VIOLE):
    - Insira naturalmente 1 a 2 links externos reais no meio dos parágrafos usando Markdown: [Nome da Fonte](https://url-exata) usando APENAS URLs reais vindas da pesquisa web ou das fontes fornecidas. NUNCA invente URLs.
 6. Estrutura para Google Discover, Google Search, AIO (AI Overviews) e GEO (ChatGPT/Perplexity):
    - Antes de escrever, considere três ângulos: consequência para o leitor, tarefa concreta e descoberta contraintuitiva. Escolha o que tiver maior relevância e melhor evidência. Não inclua essa deliberação no JSON.
-   - Título (H1): frase completa de 80 a 130 caracteres, no padrão dos títulos que mais rendem no Google Discover brasileiro. Estrutura: quem (empresa, produto, órgão ou grupo de pessoas, nomeado) + verbo forte no presente ou passado + o fato com o dado mais concreto da apuração (número, valor em R$, data, lugar, prazo) + a consequência ou o detalhe que desperta curiosidade, ligados por "e", "com", "para", "após" ou "mas". Exemplo de forma (não de conteúdo): "Banco Central libera X para clientes de Y e dá até 30 de junho para Z". Use números só com evidência. Proibido usar fórmulas ("o que muda", "entenda", "saiba como", "veja", "tudo sobre", "confira"), terminar com ponto final ou usar mais de um dois-pontos. Prefira frase direta a "assunto: complemento". Pergunta só quando for a dúvida real do leitor ("Como a ANPD vai fiscalizar...?").
+   - Título (H1): frase direta de 55 a 90 caracteres com UMA ideia: o fato ou a consequência que mais importa para o leitor brasileiro. Estrutura: quem (empresa, produto, órgão ou grupo de pessoas, nomeado) + verbo forte + o dado mais concreto da apuração (número, valor em R$, data, lugar, prazo) ou a consequência prática. Nunca junte dois fatos, dois estudos ou duas fontes no mesmo título: o molde "X mostra N%, mas Y aponta Z" é proibido; o contraste e os outros números vão no subtítulo e no texto. No máximo um número no título. Exemplo de forma (não de conteúdo): "Pix vai devolver dinheiro enviado por engano a partir de março". Use números só com evidência. Proibido usar fórmulas ("o que muda", "entenda", "saiba como", "veja", "tudo sobre", "confira"), terminar com ponto final ou usar mais de um dois-pontos. Prefira frase direta a "assunto: complemento". Pergunta só quando for a dúvida real do leitor ("Como a ANPD vai fiscalizar...?").
    - H2: escreva os intertítulos como a pergunta ou a tarefa do leitor ("Quem já pode usar", "Quanto custa no Brasil", "Como conferir se a sua conta foi afetada", "O que acontece se você não atualizar"), não como rótulos genéricos.
    - Subtítulo: acrescente contexto, condição ou limite que ajude o leitor a entender a promessa do título. Entre 100 e 155 caracteres, porque ele vira a meta description e o Google corta acima de 160.
    - Resumo curto: 1 a 2 frases claras para cards.
@@ -680,11 +680,12 @@ REGRAS PARA AS PAUTAS:
 - Cada sugestão precisa nascer de uma notícia ou fato recente (últimos 3 dias) presente nos resultados acima, com fonte pertinente. Sem fato novo e fonte, não sugira.
 - Números, percentuais, preços e prazos no título SÓ podem aparecer se constarem literalmente em uma das fontes. Na dúvida, escreva sem número.
 - Pense no leitor: o que mudou, quem é afetado no Brasil e o que ele faz hoje. Prefira consequência prática (dinheiro, privacidade, rotina, trabalho) a anúncio genérico de empresa.
+- Prefira o que só o OlhaPauta entrega ao leitor brasileiro: guia passo a passo, comparativo que ele pode conferir, golpe explicado com como se proteger, mudança que mexe no bolso, na conta ou na rotina. Evite recontar pesquisa ou relatório de consultoria, banco ou associação (KPMG, Gartner, McKinsey, Serasa, AmCham, PwC e afins) que todo portal vai repetir; só sugira se houver consequência prática direta para o leitor, e o título fala dessa consequência, não do percentual do relatório.
 - Varie editorias e assuntos entre as sugestões; duas sugestões não podem tratar do mesmo tema.
 - Se não houver oportunidades boas, retorne menos de cinco. Uma sugestão fraca é pior que nenhuma.
 - Com uma editoria solicitada, mantenha todas as sugestões dentro dela.
 - PROIBIDO jargão corporativo obscuro no título (nada de "SOC", "CISO", "SIEM"). Escreva para brasileiros que usam celular, WhatsApp, trabalho digital e ferramentas de IA.
-- Títulos claros e específicos, 100% honestos e dentro das políticas do Google Discover (nada de clickbait, nunca travessão — ou –). Frase completa de 80 a 130 caracteres: quem + verbo + o dado concreto da fonte (número, valor, data, lugar) + a consequência.
+- Títulos claros e específicos, 100% honestos e dentro das políticas do Google Discover (nada de clickbait, nunca travessão — ou –). Frase direta de 55 a 90 caracteres com uma ideia só: quem + verbo + o dado concreto da fonte ou a consequência para o leitor. Nunca junte dois fatos, dois estudos ou duas fontes no mesmo título: o molde "X mostra N%, mas Y aponta Z" é proibido; o contraste e os outros números vão no subtítulo e no texto. No máximo um número no título.
 - "motivo" deve dizer o que é NOVO e a data/fonte do fato, em uma frase concreta, sem frases genéricas como "o leitor precisa entender".
 
 RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
@@ -693,7 +694,7 @@ RETORNE APENAS UM JSON VÁLIDO (sem markdown) neste formato exato:
     {
       "trilha": "ia | tecnologia | seguranca | negocios | guias",
       "foco": "discover | search",
-      "titulo": "Título provocativo e claro de 55 a 82 caracteres sem travessão",
+      "titulo": "Título claro de 55 a 90 caracteres, uma ideia só, sem travessão",
       "angulo": "Resumo em 1 frase do ângulo concreto que a matéria vai abordar",
       "motivo": "O fato novo (com data e fonte) e a utilidade concreta para o leitor",
       "source_urls": ["URLs exatas das referências relacionadas a esta sugestão"]
@@ -1016,15 +1017,17 @@ RASCUNHO: ${JSON.stringify(candidate)}`,
   let titleChoice: {
     anterior?: string; escolhido?: string; opcoes?: string[]; motivo?: string; editor?: string; reprovadas?: string[]; resultado?: string;
   } = {};
-  // Reescreve (até 2 rodadas) quando a revisão bloqueou, quando o estilo pede correção relevante,
+  // Reescreve (até 3 rodadas) quando a revisão bloqueou, quando o estilo pede correção relevante,
   // ou, na primeira rodada, quando há qualquer correção de estilo. Uma rodada só é aceita se melhorar o texto.
   const needsRound = (r: typeof review, round: number) =>
-    (r.blockers.length && (r.prioridades.length || r.estilo.length)) || r.estiloReescrever || (round === 0 && r.estilo.length > 0);
-  for (let round = 0; round < 2 && needsRound(review, round) && sources.length; round++) {
+    (r.blockers.length && (r.prioridades.length || r.estilo.length || fixInstructions(r.blockers))) || r.estiloReescrever || (round === 0 && r.estilo.length > 0);
+  // Rascunho parado custa mais que uma rodada de IA: 3 tentativas, cada uma com instrução específica por bloqueio.
+  for (let round = 0; round < 3 && needsRound(review, round) && sources.length; round++) {
     try {
       const revision = await callProvider(settings, `${prompt}
 Reescreva o rascunho a seguir para corrigir os pontos da revisão. Use somente a ficha de fontes para sustentar fatos. Não recite uma fonte parágrafo a parágrafo: sintetize várias fontes e acrescente análise própria (consequência para o leitor, limites, o que fazer). Mantenha ao menos um link externo [Nome da Fonte](url) para uma fonte da ficha. Preserve os fatos, números e links que já estão corretos.
 PENDÊNCIAS: ${JSON.stringify([...review.blockers, ...review.prioridades, ...review.estilo])}
+${fixInstructions(review.blockers)}
 RASCUNHO: ${JSON.stringify(draft)}`, 8192, AbortSignal.timeout(120000), true);
       const corrected = v.safeParse(draftSchema, parseAiJson<unknown>(revision));
       if (!corrected.success) break;
@@ -1120,8 +1123,8 @@ export async function proposeHeadlines(
   const result = await callProviderJson<{ opcoes?: string[]; escolhido?: number; motivo?: string }>(
     settings,
     `Você vai titular esta matéria do OlhaPauta para o Google Discover.
-Escreva 5 títulos alternativos no padrão das manchetes que mais rendem no Google Discover brasileiro: frase completa e específica de 80 a 130 caracteres, com quem (nomeado) + verbo forte + o dado mais concreto do texto (número, valor em R$, data, lugar, prazo) + a consequência ou o detalhe que desperta curiosidade. Varie a estrutura entre eles (fato com número e consequência; fato e prazo; contraste com "mas"; pergunta concreta do leitor; detalhe surpreendente do texto). Depois escolha, entre os 5 e o título atual, o que mais provavelmente leva o leitor brasileiro a clicar SEM prometer mais do que o texto entrega.
-Regras: entre 80 e 130 caracteres; sujeito e verbo; nomeie a empresa, o produto ou o órgão; nada de "o que muda", "entenda", "saiba", "veja", "confira", "tudo sobre"; sem ponto final; no máximo um dois-pontos; nenhum número, nome ou promessa que não esteja no texto; sem caixa alta nem exclamação.
+Escreva 5 títulos alternativos no padrão das manchetes que mais rendem no Google Discover brasileiro: frase direta de 55 a 90 caracteres com UMA ideia, com quem (nomeado) + verbo forte + o dado mais concreto do texto ou a consequência prática para o leitor. Nunca junte dois fatos, dois estudos ou duas fontes no mesmo título: o molde "X mostra N%, mas Y aponta Z" é proibido; o contraste e os outros números vão no subtítulo e no texto. No máximo um número no título. Varie a estrutura entre eles (fato com número; consequência para o bolso ou a rotina; prazo; pergunta concreta do leitor; tarefa que ele pode fazer hoje). Depois escolha, entre os 5 e o título atual, o que mais provavelmente leva o leitor brasileiro a clicar SEM prometer mais do que o texto entrega.
+Regras: entre 55 e 90 caracteres; uma ideia só; sujeito e verbo; nomeie a empresa, o produto ou o órgão; nada de "o que muda", "entenda", "saiba", "veja", "confira", "tudo sobre"; sem ponto final; no máximo um dois-pontos; nenhum número, nome ou promessa que não esteja no texto; sem caixa alta nem exclamação.
 Evite repetir a estrutura destes títulos recentes do site: ${JSON.stringify(input.recentTitles)}
 ${input.titleHint ?? ''}
 TÍTULO ATUAL: ${input.titulo}

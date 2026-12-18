@@ -11,7 +11,7 @@ if (!auth.ok) return Astro.redirect('/admin/login');
     <div>
       <h1 class="text-2xl font-bold tracking-tight">Programação automática</h1>
       <p class="mt-1 text-sm text-black/60">
-        Defina os horários do dia. Em cada um, a IA escolhe uma notícia com fonte, escreve, revisa, gera a capa 16:9 e agenda no próximo horário nobre (08h00, 12h30, 18h30). Se a revisão reprovar, salva como rascunho e avisa.
+        Defina os horários do dia. Em cada um, a IA escolhe uma notícia com fonte, escreve, revisa, gera a capa 16:9 e agenda no próximo horário livre do calendário. Se a revisão reprovar, a IA reescreve atacando o problema; se ainda assim não passar, salva como rascunho e avisa. Pauta que repete assunto é descartada e o horário tenta outro tema.
       </p>
     </div>
 
@@ -98,8 +98,8 @@ if (!auth.ok) return Astro.redirect('/admin/login');
       max_queue: Number($('ap-queue').value) || 6, slots: readSlots(),
     });
 
-    const badge = { ok: 'bg-emerald-100 text-emerald-800', draft: 'bg-amber-100 text-amber-900', skipped: 'bg-black/5 text-black/60', error: 'bg-red-100 text-red-800', running: 'bg-blue-100 text-blue-800' };
-    const label = { ok: 'Agendada', draft: 'Rascunho', skipped: 'Pulada', error: 'Erro', running: 'Rodando' };
+    const badge = { ok: 'bg-emerald-100 text-emerald-800', draft: 'bg-amber-100 text-amber-900', skipped: 'bg-black/5 text-black/60', error: 'bg-red-100 text-red-800', discarded: 'bg-black/5 text-black/60', running: 'bg-blue-100 text-blue-800' };
+    const label = { ok: 'Agendada', draft: 'Rascunho', skipped: 'Pulada', discarded: 'Descartada (repetida)', error: 'Erro', running: 'Rodando' };
 
     const load = async () => {
       const res = await fetch('/api/admin/autopilot');

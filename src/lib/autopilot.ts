@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BRT_OFFSET_MS, normalizeDailyLimit, type DailyLimit } from './editorial-schedule';
-import { slugify } from './editorial-validator';
+import { titleSlug } from './editorial-validator';
 import { ORDEM_FORMATOS } from './editorial-formats';
 import { AI_COVER_CREDIT } from './cover-direction';
 import { REDACAO_CARGO, REDACAO_NOME } from '../data/site';
+import type { CoveredTopic } from './editorial-duplicates';
 
 export type AutopilotSlot = {
   id: string;
@@ -43,13 +44,15 @@ export type RunState = {
   approval?: string | null;
   attempts?: number;
   textTries?: number;
+  /** Títulos já descartados hoje por repetir assunto: a descoberta evita sugerir de novo. */
+  avoid?: string[];
 };
 
 export type AutopilotRun = {
   id: number;
   run_date: string;
   slot_id: string;
-  status: 'running' | 'ok' | 'draft' | 'skipped' | 'error';
+  status: 'running' | 'ok' | 'draft' | 'discarded' | 'skipped' | 'error';
   trilha: string | null;
   titulo: string | null;
   pauta_id: string | null;
@@ -116,6 +119,8 @@ export function dueSlots(config: AutopilotConfig, runs: AutopilotRun[], now = ne
     // (a descoberta já evita o assunto do rascunho). No máximo 2 rascunhos por horário.
     const drafts = mine.filter((r) => r.status === 'draft').length;
     if (drafts >= 2 || (drafts && config.mode === 'draft')) return false;
+    // Pauta descartada por repetir assunto não conta como rascunho: o horário tenta outro tema, até 3 vezes.
+    if (mine.filter((r) => r.status === 'discarded').length >= 3) return false;
     if (mine.some((r) => r.status === 'running')) return false;
     const errors = mine.filter((r) => r.status === 'error');
     if (errors.length >= 2) return false;
@@ -146,7 +151,7 @@ export function makeCaller(origin: string, apiKey: string, handlers: Record<stri
 }
 
 export type SlotResult = {
-  status: 'ok' | 'draft' | 'skipped' | 'error';
+  status: 'ok' | 'draft' | 'discarded' | 'skipped' | 'error';
   titulo?: string;
   trilha?: string;
   pauta_id?: string;
@@ -158,13 +163,20 @@ export type SlotResult = {
  * A produção é dividida em etapas curtas (ideia, texto, capa+agendamento). Cada chamada do cron avança uma ou mais
  * etapas dentro de um orçamento de tempo e guarda o estado no banco, então nenhuma requisição fica minutos pendurada.
  */
+/** Mensagens de bloqueio que significam assunto repetido (revisão, reserva no calendário). */
+export const isDuplicateBlocker = (message: string) =>
+  /título (muito )?parecido|já cobriu este assunto/i.test(message);
+
 export async function advanceRun(
-  call: Call, config: AutopilotConfig, state: RunState
+  call: Call, config: AutopilotConfig, state: RunState,
+  checkDuplicate?: (titulo: string, tags: string[]) => Promise<CoveredTopic | null>
 ): Promise<{ state: RunState; result?: SlotResult }> {
   const slot = state.slot;
+  const discard = (titulo: string | undefined, trilha: string | undefined, message: string): SlotResult =>
+    ({ status: 'discarded', titulo, trilha, message: `Descartada por repetir assunto. ${message}` });
 
   if (state.stage === 'idea') {
-    const found = await call('/api/admin/discover', { trilha: slot.trilha });
+    const found = await call('/api/admin/discover', { trilha: slot.trilha, avoid: state.avoid ?? [] });
     if (!found.ok) throw new Error(`Ideias: ${found.data?.error ?? `HTTP ${found.status}`}`);
     const idea = (found.data.suggestions ?? []).find((x: any) => Array.isArray(x.source_urls) && x.source_urls.length);
     if (!idea) return { state, result: { status: 'skipped', message: 'Nenhuma pauta com fonte e fato novo encontrada neste horário.' } };
@@ -180,11 +192,16 @@ export async function advanceRun(
       topic: `${idea.titulo}. ${idea.angulo}`, trilha: idea.trilha, foco: slot.foco, formato, use_web_search: true, source_urls: idea.source_urls,
     });
     if (!gen.ok) throw new Error(`Texto: ${gen.data?.error ?? `HTTP ${gen.status}`}`);
+    // Assunto repetido não vira rascunho nem gasta capa: descarta e o horário tenta outro tema.
+    const covered = await checkDuplicate?.(gen.data.draft?.titulo ?? idea.titulo, gen.data.draft?.tags ?? []);
+    if (covered) return { state, result: discard(gen.data.draft?.titulo ?? idea.titulo, idea.trilha, covered.message) };
+    const reviewDup = (gen.data.review?.blockers ?? []).find((b: string) => isDuplicateBlocker(b));
+    if (reviewDup) return { state, result: discard(gen.data.draft?.titulo ?? idea.titulo, idea.trilha, reviewDup) };
     // A revisão automática é um segundo olhar do modelo e varia entre execuções: reprovou, tenta escrever de novo uma vez.
     if ((gen.data.review?.blockers?.length ?? 0) > 0 && (state.textTries ?? 0) < 1) {
       return { state: { ...state, stage: 'text', attempts: 0, textTries: (state.textTries ?? 0) + 1 } };
     }
-    const draft = { ...gen.data.draft, slug: slugify(gen.data.draft.titulo), status: 'draft', production_id: crypto.randomUUID() };
+    const draft = { ...gen.data.draft, slug: titleSlug(gen.data.draft.titulo), status: 'draft', production_id: crypto.randomUUID() };
     return {
       state: { ...state, stage: 'finish', attempts: 0, draft, blockers: [...(gen.data.review?.blockers ?? [])], approval: gen.data.approval ?? null },
     };
@@ -227,8 +244,11 @@ export async function advanceRun(
         result: { status: 'ok', titulo: draft.titulo, trilha: idea.trilha, pauta_id: sched.data.pauta?.id, scheduled_label: sched.data.scheduledLabel ?? 'publicada' },
       };
     }
+    if (sched.data?.duplicate) return { state, result: discard(draft.titulo, idea.trilha, sched.data?.error ?? '') };
     blockers.push(...(sched.data?.blockers ?? [sched.data?.error ?? 'Agendamento recusado.']));
   }
+  const dupBlocker = blockers.find(isDuplicateBlocker);
+  if (dupBlocker) return { state, result: discard(draft.titulo, idea.trilha, dupBlocker) };
 
   const saved = await call('/api/admin/pautas', draft);
   if (!saved.ok) throw new Error(`Salvar: ${saved.data?.error ?? `HTTP ${saved.status}`}`);

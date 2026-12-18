@@ -9,7 +9,8 @@ import { findSimilarTopic } from './editorial-review';
  */
 
 export interface RawSignal {
-  source: 'google-trends' | 'google-news' | 'wikipedia' | 'hackernews' | 'youtube';
+  source: 'google-trends' | 'google-news' | 'wikipedia' | 'hackernews' | 'youtube'
+    | 'sites-br' | 'ia-oficial' | 'tech-global' | 'producthunt' | 'bluesky';
   term: string;
   title: string;
   url?: string;
@@ -121,7 +122,7 @@ export async function fetchGoogleTrends(): Promise<RawSignal[]> {
   });
 }
 
-const NEWS_QUERIES = [
+export const NEWS_QUERIES = [
   'golpe OR fraude OR vazamento OR deepfake',
   'ChatGPT OR OpenAI OR Gemini OR "inteligência artificial"',
   'WhatsApp OR iPhone OR Android OR Samsung',
@@ -129,24 +130,19 @@ const NEWS_QUERIES = [
   'empresas "inteligência artificial" OR startup OR demissões tecnologia',
 ];
 
-export async function fetchGoogleNews(): Promise<RawSignal[]> {
-  const batches = await Promise.all(NEWS_QUERIES.map(async (q) => {
-    try {
-      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${q} when:1d`)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
-      const xml = await (await get(url)).text();
-      return items(xml).slice(0, 15).map((block) => {
-        const raw = tag(block, 'title');
-        const source = tag(block, 'source');
-        const title = source && raw.endsWith(` - ${source}`) ? raw.slice(0, -(source.length + 3)) : raw;
-        return { title, url: tag(block, 'link'), outlet: source, pubDate: tag(block, 'pubDate') };
-      });
-    } catch {
-      return [];
-    }
-  }));
-  const all = batches.flat();
-  // "Tráfego" de notícia = quantos veículos cobrem o mesmo assunto agora (amplitude de cobertura).
-  return all.map((item) => {
+/** Lê um feed RSS do Google Notícias (o do site ou o baixado pelo coletor local). */
+export function parseGoogleNews(xml: string) {
+  return items(xml).slice(0, 15).map((block) => {
+    const raw = tag(block, 'title');
+    const source = tag(block, 'source');
+    const title = source && raw.endsWith(` - ${source}`) ? raw.slice(0, -(source.length + 3)) : raw;
+    return { title, url: tag(block, 'link'), outlet: source, pubDate: tag(block, 'pubDate') };
+  });
+}
+
+/** "Tráfego" de notícia = quantos veículos cobrem o mesmo assunto agora (amplitude de cobertura). */
+export function googleNewsSignals(all: ReturnType<typeof parseGoogleNews>): RawSignal[] {
+  return all.filter((item) => item.title).map((item) => {
     const coverage = all.filter((other) => other !== item && findSimilarTopic(item.title, [{ titulo: other.title }])).length;
     return {
       source: 'google-news' as const,
@@ -157,6 +153,26 @@ export async function fetchGoogleNews(): Promise<RawSignal[]> {
       meta: { outlet: item.outlet, pubDate: item.pubDate, coverage: coverage + 1 },
     };
   });
+}
+
+export const googleNewsUrl = (q: string) =>
+  `https://news.google.com/rss/search?q=${encodeURIComponent(`${q} when:1d`)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
+
+/**
+ * Pelo Worker o Google Notícias às vezes barra o acesso (dez/2026: parou de responder). O coletor deste servidor
+ * (scripts/radar-collector) baixa os mesmos feeds e envia para /api/signals/ingest.
+ */
+export async function fetchGoogleNews(): Promise<RawSignal[]> {
+  const batches = await Promise.all(NEWS_QUERIES.map(async (q) => {
+    try {
+      return parseGoogleNews(await (await get(googleNewsUrl(q))).text());
+    } catch {
+      return [];
+    }
+  }));
+  const all = batches.flat();
+  if (!all.length) throw new Error('google-news: nenhum feed respondeu (o coletor local cobre)');
+  return googleNewsSignals(all);
 }
 
 export async function fetchWikipediaTop(): Promise<RawSignal[]> {
@@ -191,6 +207,103 @@ export async function fetchHackerNews(): Promise<RawSignal[]> {
   }));
 }
 
+// ---------- Feeds (RSS/Atom): sites de tecnologia do Brasil, blogs oficiais de IA e imprensa de tecnologia global ----------
+
+const FEEDS: Record<'sites-br' | 'ia-oficial' | 'tech-global' | 'producthunt', { name: string; url: string }[]> = {
+  'sites-br': [
+    { name: 'Tecnoblog', url: 'https://tecnoblog.net/feed/' },
+    { name: 'Canaltech', url: 'https://canaltech.com.br/rss/' },
+    { name: 'Olhar Digital', url: 'https://olhardigital.com.br/feed/' },
+    { name: 'TecMundo', url: 'https://rss.tecmundo.com.br/feed' },
+  ],
+  // Anúncio oficial chega antes de todo mundo e já é fonte citável.
+  'ia-oficial': [
+    { name: 'OpenAI', url: 'https://openai.com/news/rss.xml' },
+    { name: 'Google AI', url: 'https://blog.google/innovation-and-ai/technology/ai/rss/' },
+    { name: 'Google DeepMind', url: 'https://deepmind.google/blog/rss.xml' },
+  ],
+  'tech-global': [
+    { name: 'The Verge', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
+    { name: 'TechCrunch', url: 'https://techcrunch.com/category/artificial-intelligence/feed/' },
+  ],
+  // Ferramentas novas de IA: matéria-prima para guias.
+  producthunt: [{ name: 'Product Hunt', url: 'https://www.producthunt.com/feed' }],
+};
+
+type FeedItem = { title: string; url: string; date: number; outlet: string };
+
+function parseFeed(xml: string, outlet: string): FeedItem[] {
+  const rss = items(xml).map((block) => ({ title: tag(block, 'title'), url: tag(block, 'link'), date: Date.parse(tag(block, 'pubDate') || tag(block, 'dc:date')) }));
+  const atom = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map((m) => ({
+    title: tag(m[1], 'title'),
+    url: (m[1].match(/<link[^>]*href="([^"]+)"/) ?? [])[1] ?? '',
+    date: Date.parse(tag(m[1], 'published') || tag(m[1], 'updated')),
+  }));
+  return [...rss, ...atom].filter((i) => i.title && /^https?:\/\//.test(i.url)).map((i) => ({ ...i, outlet }));
+}
+
+/** Itens das últimas 48h. "Tráfego" = quantos veículos dos feeds contam a mesma história agora (como no Google Notícias). */
+export async function fetchFeeds(source: keyof typeof FEEDS): Promise<RawSignal[]> {
+  const cutoff = Date.now() - 48 * 3600_000;
+  const lists = await Promise.all(FEEDS[source].map(async (feed) => {
+    try {
+      return parseFeed(await (await get(feed.url)).text(), feed.name).filter((i) => !i.date || i.date >= cutoff).slice(0, 25);
+    } catch {
+      return [];
+    }
+  }));
+  const all = lists.flat();
+  if (!all.length) throw new Error(`${source}: nenhum feed respondeu`);
+  return all.map((item) => {
+    const coverage = all.filter((o) => o !== item && o.outlet !== item.outlet && findSimilarTopic(item.title, [{ titulo: o.title }])).length;
+    return {
+      source,
+      term: fold(item.title).split(' ').slice(0, 10).join(' '),
+      title: item.title,
+      url: item.url,
+      traffic: source === 'ia-oficial' ? 1000 : (coverage + 1) * 100,
+      meta: { outlet: item.outlet, pubDate: item.date ? new Date(item.date).toISOString() : null, coverage: coverage + 1 },
+    };
+  });
+}
+
+// ---------- Bluesky (opcional: BLUESKY_HANDLE + BLUESKY_APP_PASSWORD) ----------
+
+const BLUESKY_QUERIES = ['chatgpt', 'openai', 'gemini', 'claude anthropic', 'inteligência artificial', 'deepseek'];
+
+/** O que as pessoas estão comentando sobre IA. Post é sinal, não fonte: a pauta continua precisando de link verificável. */
+export async function fetchBluesky(handle: string, password: string): Promise<RawSignal[]> {
+  const session = (await (await get('https://bsky.social/xrpc/com.atproto.server.createSession', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: handle, password }),
+  })).json()) as { accessJwt?: string };
+  if (!session.accessJwt) throw new Error('bluesky: login recusado');
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const batches = await Promise.all(BLUESKY_QUERIES.map(async (q) => {
+    try {
+      const url = `https://bsky.social/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(q)}&sort=top&limit=25&since=${since}`;
+      const data = (await (await get(url, { headers: { Authorization: `Bearer ${session.accessJwt}` } })).json()) as {
+        posts?: { uri: string; author: { handle: string }; record: { text?: string }; likeCount?: number; repostCount?: number;
+          embed?: { external?: { uri?: string; title?: string } } }[];
+      };
+      return data.posts ?? [];
+    } catch {
+      return [];
+    }
+  }));
+  return batches.flat().map((p) => {
+    const link = p.embed?.external?.uri;
+    const title = (p.embed?.external?.title || p.record.text || '').replace(/\s+/g, ' ').slice(0, 280);
+    return {
+      source: 'bluesky' as const,
+      term: fold(title).split(' ').slice(0, 10).join(' '),
+      title,
+      url: link || `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
+      traffic: (p.likeCount ?? 0) + 2 * (p.repostCount ?? 0),
+      meta: { author: p.author.handle, linked: Boolean(link) },
+    };
+  }).filter((s) => s.title.length >= 20);
+}
+
 export async function fetchYouTube(apiKey: string): Promise<RawSignal[]> {
   const url = new URL('https://www.googleapis.com/youtube/v3/videos');
   url.searchParams.set('part', 'snippet,statistics');
@@ -220,6 +333,11 @@ const SOURCE_WEIGHT: Record<RawSignal['source'], number> = {
   youtube: 1,
   wikipedia: 0.8,
   hackernews: 0.7, // antecipa lançamentos, mas o público é global
+  'sites-br': 1.1, // o que a imprensa de tecnologia do Brasil está cobrindo
+  'ia-oficial': 1.3, // anúncio oficial: fato novo e fonte citável
+  'tech-global': 0.9,
+  producthunt: 0.6,
+  bluesky: 0.9, // conversa das pessoas: sinal, não fonte
 };
 
 export function scoreSignal(
@@ -262,29 +380,8 @@ export function clusterSignals<T extends { title: string; score: number; source:
 
 // ---------- Execução (cron) ----------
 
-export const ALERT_SCORE = 3;
-
-export async function runTrendWatch(
-  client: SupabaseClient,
-  opts: { youtubeKey?: string; telegram?: { token: string; chatId: string } } = {}
-) {
-  const fetchers: [string, () => Promise<RawSignal[]>][] = [
-    ['google-trends', fetchGoogleTrends],
-    ['google-news', fetchGoogleNews],
-    ['wikipedia', fetchWikipediaTop],
-    ['hackernews', fetchHackerNews],
-    ...(opts.youtubeKey ? [['youtube', () => fetchYouTube(opts.youtubeKey!)] as [string, () => Promise<RawSignal[]>]] : []),
-  ];
-  const errors: Record<string, string> = {};
-  const raws = (await Promise.all(fetchers.map(async ([name, fn]) => {
-    try {
-      return await fn();
-    } catch (e) {
-      errors[name] = (e as Error).message;
-      return [];
-    }
-  }))).flat();
-
+/** Pontua e grava sinais (de qualquer fonte, inclusive o coletor local do X). Só guarda o que está no eixo editorial. */
+export async function storeSignals(client: SupabaseClient, raws: RawSignal[]) {
   const { data: archiveRows } = await client.from('pautas')
     .select('titulo, slug, tags').in('status', ['published', 'review', 'draft'])
     .order('created_at', { ascending: false }).limit(200);
@@ -317,6 +414,40 @@ export async function runTrendWatch(
   }
   await client.rpc('prune_trend_signals');
 
+  return { scored, previous, stored: rows.length };
+}
+
+export const ALERT_SCORE = 3;
+
+export async function runTrendWatch(
+  client: SupabaseClient,
+  opts: { youtubeKey?: string; bluesky?: { handle: string; password: string }; telegram?: { token: string; chatId: string } } = {}
+) {
+  const fetchers: [string, () => Promise<RawSignal[]>][] = [
+    ['google-trends', fetchGoogleTrends],
+    ['google-news', fetchGoogleNews],
+    ['wikipedia', fetchWikipediaTop],
+    ['hackernews', fetchHackerNews],
+    ['sites-br', () => fetchFeeds('sites-br')],
+    ['ia-oficial', () => fetchFeeds('ia-oficial')],
+    ['tech-global', () => fetchFeeds('tech-global')],
+    ['producthunt', () => fetchFeeds('producthunt')],
+    ...(opts.bluesky ? [['bluesky', () => fetchBluesky(opts.bluesky!.handle, opts.bluesky!.password)] as [string, () => Promise<RawSignal[]>]] : []),
+    ...(opts.youtubeKey ? [['youtube', () => fetchYouTube(opts.youtubeKey!)] as [string, () => Promise<RawSignal[]>]] : []),
+  ];
+  const errors: Record<string, string> = {};
+  const raws = (await Promise.all(fetchers.map(async ([name, fn]) => {
+    try {
+      return await fn();
+    } catch (e) {
+      errors[name] = (e as Error).message;
+      return [];
+    }
+  }))).flat();
+
+  const { scored, previous, stored } = await storeSignals(client, raws);
+  const now = new Date().toISOString();
+
   // Alertas: sinais fortes, fora do acervo e ainda não avisados
   const clusters = clusterSignals(scored.filter((s) => !s.covered_by));
   const toAlert = clusters
@@ -342,7 +473,7 @@ export async function runTrendWatch(
 
   return {
     collected: raws.length,
-    relevant: rows.length,
+    relevant: stored,
     top: clusters.slice(0, 10).map((s) => ({ title: s.title, score: s.score, trilha: s.trilha, sources: s.sources })),
     alerted,
     errors,

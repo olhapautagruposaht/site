@@ -4,6 +4,7 @@ import {
   advanceRun, brtNow, dueSlots, loadConfig, makeCaller, type AutopilotRun, type RunState, type SlotResult,
 } from '../../../lib/autopilot';
 import { getRuntimeEnv } from '../../../lib/env';
+import { findCoveredTopic } from '../../../lib/editorial-duplicates';
 import { POST as discoverRoute } from '../admin/discover';
 import { POST as generateRoute } from '../admin/generate';
 import { POST as imageRoute } from '../admin/generate-image';
@@ -50,6 +51,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   }
 
   const manual = auth.via === 'cookie';
+  // Temas descartados hoje por repetir assunto: a descoberta não sugere de novo.
+  const discardedToday = runs.filter((r) => r.status === 'discarded' && r.titulo).map((r) => r.titulo as string);
   let run: AutopilotRun | undefined;
 
   const resumable = runs.find((r) => r.status === 'running' && r.state &&
@@ -59,7 +62,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   } else if (manual && body.force && body.slot_id) {
     const slot = config.slots.find((x) => x.id === body.slot_id);
     if (!slot) return respond({ ok: false, error: 'Horário não encontrado.' }, 404);
-    const state: RunState = { stage: 'idea', slot, attempts: 0 };
+    const state: RunState = { stage: 'idea', slot, attempts: 0, avoid: discardedToday };
     const { data } = await client.from('autopilot_runs')
       .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha, state }).select('*').single();
     run = data as AutopilotRun;
@@ -76,7 +79,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       });
       return respond({ ok: true, skipped: 'Fila de agendadas cheia.' });
     }
-    const state: RunState = { stage: 'idea', slot, attempts: 0 };
+    const state: RunState = { stage: 'idea', slot, attempts: 0, avoid: discardedToday };
     const { data } = await client.from('autopilot_runs')
       .insert({ run_date: dateKey, slot_id: slot.id, status: 'running', trilha: slot.trilha, state }).select('*').single();
     run = data as AutopilotRun;
@@ -98,7 +101,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   while (!result && Date.now() - started < BUDGET_MS) {
     await client.from('autopilot_runs').update({ updated_at: new Date().toISOString() }).eq('id', run.id);
     try {
-      const step = await advanceRun(call, config, state);
+      const step = await advanceRun(call, config, state, (titulo, tags) => findCoveredTopic(client, titulo, tags));
       state = step.state;
       result = step.result;
       lastError = '';
@@ -134,7 +137,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
   const token = getRuntimeEnv(locals, 'TELEGRAM_BOT_TOKEN');
   const chatId = getRuntimeEnv(locals, 'TELEGRAM_CHAT_ID');
-  if (token && chatId && result.status !== 'skipped') {
+  // Descartada por repetir assunto não gera aviso: o horário tenta outro tema sozinho.
+  if (token && chatId && result.status !== 'skipped' && result.status !== 'discarded') {
     const label = state.slot.label;
     const text = result.status === 'ok'
       ? `✅ Piloto automático (${label}): "${result.titulo}" agendada para ${result.scheduled_label}.`

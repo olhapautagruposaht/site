@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
-import { evaluatePautaQuality, slugify, type PautaPayload } from '../../../lib/editorial-validator';
+import { evaluatePautaQuality, slugify, titleSlug, type PautaPayload } from '../../../lib/editorial-validator';
 import { findSimilarTitle, findSimilarTopic } from '../../../lib/editorial-review';
 import { verifyPublicCover } from '../../../lib/cover-quality';
 import { autoLinkInternal } from '../../../lib/auto-links';
@@ -54,7 +54,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     if (sameTopic) warnings.push(`Assunto parecido com "${sameTopic.titulo}" (/pauta/${sameTopic.slug}). Prefira atualizar a existente.`);
   }
 
-  const slug = (payload.slug ? slugify(payload.slug) : slugify(payload.titulo || '')) || null;
+  const slug = (payload.slug ? slugify(payload.slug) : titleSlug(payload.titulo || '')) || null;
   const publicRows = rows.filter((r) => r.status === 'published' && r.published_at && Date.parse(r.published_at) <= Date.now());
   const linking = autoLinkInternal((payload.conteudo || []) as PautaSection[], {
     slug: slug ?? undefined, titulo: payload.titulo || '', trilha: payload.trilha, tags: payload.tags,

@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
 import { evaluatePautaQuality, type PautaPayload } from '../../../lib/editorial-validator';
+import { findCoveredTopic } from '../../../lib/editorial-duplicates';
 import { findNextPrimeSlot, formatBrtDateTime, normalizeDailyLimit } from '../../../lib/editorial-schedule';
 import { loadConfig } from '../../../lib/autopilot';
 import { verifyPublicCover } from '../../../lib/cover-quality';
@@ -49,6 +50,12 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     const quality = evaluatePautaQuality(d as PautaPayload);
     if (quality.blockers.length) {
       skipped.push({ id: d.id, titulo: d.titulo, reason: quality.blockers[0] });
+      continue;
+    }
+    // Assunto repetido não vai ao ar nem agendando em lote (regra do piloto: repetida é descartada).
+    const covered = await findCoveredTopic(client, d.titulo, d.tags ?? [], d.id);
+    if (covered) {
+      skipped.push({ id: d.id, titulo: d.titulo, reason: `Repete assunto: ${covered.titulo}` });
       continue;
     }
     if (!await verifyPublicCover((d.imagem_url || '').trim(), storageUrl)) {
