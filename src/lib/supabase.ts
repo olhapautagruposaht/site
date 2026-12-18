@@ -63,8 +63,8 @@ function mapRowToPauta(row: PautaRow): Pauta {
     atualizadoISO: row.updated_at && Date.parse(row.updated_at) > Date.parse(iso) ? row.updated_at : undefined,
     tempoLeitura: row.tempo_leitura,
     autor: {
-      nome: row.autor_nome || 'Jonathas Costa',
-      cargo: row.autor_cargo || 'Fundador & Editor',
+      nome: row.autor_nome || 'Redação OlhaPauta',
+      cargo: row.autor_cargo || 'Equipe editorial',
     },
     imagem: {
       url: row.imagem_url,
@@ -105,7 +105,7 @@ export async function fetchPublishedPautas(limit = 100): Promise<Pauta[]> {
  * As listas não baixam mais `conteudo` e `faqs`, que são a maior parte do peso de cada linha.
  */
 const LIST_COLUMNS =
-  'numero, slug, trilha, trilha_label, titulo, subtitulo, resumo_curto, published_at, created_at, updated_at, tempo_leitura, autor_nome, autor_cargo, imagem_url, imagem_alt, imagem_credito, tags, destaque';
+  'numero, slug, trilha, trilha_label, titulo, subtitulo, resumo_curto, published_at, created_at, updated_at, tempo_leitura, autor_nome, autor_cargo, imagem_url, imagem_alt, imagem_credito, tags, destaque, veredito, angulo';
 
 // Memória curta por isolate do Worker: o layout e a página pedem a mesma lista na mesma visita.
 const LIST_MEMO_MS = 20_000;
@@ -114,6 +114,8 @@ const listMemo = new Map<string, { at: number; value: Promise<{ items: Pauta[]; 
 export interface PautaListOptions {
   limit?: number;
   offset?: number;
+  comVeredito?: boolean;
+  autorNome?: string;
   trilha?: TrilhaSlug;
 }
 
@@ -121,11 +123,13 @@ export interface PautaListOptions {
 export async function fetchPautaPage(opts: PautaListOptions = {}): Promise<{ items: Pauta[]; total: number }> {
   const limit = Math.min(Math.max(opts.limit ?? 60, 1), 1000);
   const offset = Math.max(opts.offset ?? 0, 0);
-  if (!supabase) {
-    const all = PAUTAS.filter((p) => !opts.trilha || p.trilha === opts.trilha);
+  const local = () => {
+    const all = PAUTAS.filter(p => (!opts.trilha || p.trilha === opts.trilha) &&
+      (!opts.comVeredito || p.veredito) && (!opts.autorNome || p.autor.nome === opts.autorNome));
     return { items: all.slice(offset, offset + limit), total: all.length };
-  }
-  const memoKey = `${limit}:${offset}:${opts.trilha ?? ''}`;
+  };
+  if (!supabase) return local();
+  const memoKey = `${limit}:${offset}:${opts.trilha ?? ''}:${!!opts.comVeredito}:${opts.autorNome ?? ''}`;
   const cached = listMemo.get(memoKey);
   if (cached && Date.now() - cached.at < LIST_MEMO_MS) return cached.value;
 
@@ -137,12 +141,13 @@ export async function fetchPautaPage(opts: PautaListOptions = {}): Promise<{ ite
       .lte('published_at', new Date().toISOString())
       .order('published_at', { ascending: false })
       .range(offset, offset + limit - 1);
+    if (opts.autorNome) query = query.eq('autor_nome', opts.autorNome);
+    if (opts.comVeredito) query = query.not('veredito', 'is', null);
     if (opts.trilha) query = query.eq('trilha', opts.trilha);
     const { data, error, count } = await query;
     if (error || !data) {
       listMemo.delete(memoKey);
-      const all = PAUTAS.filter((p) => !opts.trilha || p.trilha === opts.trilha);
-      return { items: all.slice(offset, offset + limit), total: all.length };
+      return local();
     }
     return { items: (data as unknown as PautaRow[]).map(mapRowToPauta), total: count ?? data.length };
   })();
@@ -171,4 +176,23 @@ export async function fetchPautaBySlug(slug: string): Promise<Pauta | null> {
 
 export async function fetchPautasByTrilha(trilha: TrilhaSlug, limit = 60): Promise<Pauta[]> {
   return fetchPautaList({ trilha, limit });
+}
+
+let ranking: { ate: number; pautas: Pauta[] } | undefined;
+
+/** A função pública só devolve os endereços publicados. As métricas continuam privadas. */
+export async function maisLidas(): Promise<Pauta[]> {
+  if (!supabase) return [];
+  if (ranking && ranking.ate > Date.now()) return ranking.pautas;
+  const { data } = await supabase.rpc('mais_lidas_semana');
+  const slugs: string[] = data ?? [];
+  let pautas: Pauta[] = [];
+  if (slugs.length) {
+    const resultado = await supabase.from('pautas').select(LIST_COLUMNS)
+      .in('slug', slugs).eq('status', 'published').lte('published_at', new Date().toISOString());
+    pautas = ((resultado.data ?? []) as unknown as PautaRow[]).map(mapRowToPauta)
+      .sort((a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug));
+  }
+  ranking = { ate: Date.now() + 300_000, pautas };
+  return pautas;
 }

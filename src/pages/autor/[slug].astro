@@ -1,18 +1,20 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { fetchPautaList } from '../../lib/supabase';
-import { AUTHOR_BIOS, AUTHOR_PROFILES, ORGANIZATION_AUTHORS, SITE_URL, slugifyAuthor, ogImageForTrilha } from '../../data/site';
+import { EDITOR, AUTHOR_BIOS, AUTHOR_PROFILES, ORGANIZATION_AUTHORS, SITE_URL, slugifyAuthor, ogImageForTrilha } from '../../data/site';
 
 const { slug } = Astro.params;
-const all = await fetchPautaList({ limit: 300 });
+const editor = slug === 'jonathas-costa';
+const all = await fetchPautaList({ limit: 300, autorNome: editor ? EDITOR.name : undefined });
 const pautas = all.filter((p) => slugifyAuthor(p.autor.nome) === slug);
 
-if (!slug || pautas.length === 0) {
+if (!slug || (!editor && pautas.length === 0 && !ORGANIZATION_AUTHORS.has(slug))) {
   Astro.response.status = 404;
   return Astro.rewrite('/404');
 }
 
-const autor = pautas[0].autor;
+const autor = editor ? { nome: EDITOR.name, cargo: EDITOR.jobTitle } :
+  pautas[0]?.autor ?? { nome: 'Redação OlhaPauta', cargo: 'Equipe editorial' };
 const bio = AUTHOR_BIOS[slug] ?? `${autor.nome} escreve no OlhaPauta sobre Inteligência Artificial e tecnologia.`;
 const pageUrl = `${SITE_URL}/autor/${slug}`;
 const sameAs = AUTHOR_PROFILES[slug] ?? [];
@@ -28,7 +30,7 @@ const jsonLd = {
       inLanguage: 'pt-BR',
       mainEntity: { '@id': `${pageUrl}#person` },
     },
-    isTeam
+    editor ? { ...EDITOR, description: bio } : isTeam
       ? {
           '@type': 'Organization',
           '@id': `${pageUrl}#person`,
@@ -62,29 +64,28 @@ const fmt = (iso: string) =>
   ogImage={ogImageForTrilha()}
   jsonLd={jsonLd}
 >
-  <article class="mx-auto max-w-[650px] px-5 pt-14 pb-8">
-    <h1 class="text-[36px] sm:text-[44px] font-bold leading-[1.1] tracking-[-0.03em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-      {autor.nome}<span class="text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">.</span>
-    </h1>
-    <p class="mt-3 text-[17px] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)]">{autor.cargo}</p>
-    <p class="mt-5 text-[19px] leading-[1.5] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">{bio}</p>
-    {isTeam && (
-      <p class="mt-4 text-[15px]">
-        <a href="/politica-editorial#como-produzimos" class="font-semibold underline underline-offset-4 hover:opacity-75">Como produzimos as pautas</a>
-      </p>
-    )}
-
-    {sameAs.length > 0 && (
-      <ul class="mt-4 flex flex-wrap gap-4 text-sm">
-        {sameAs.map((u) => (
-          <li><a href={u} rel="me noopener" class="underline underline-offset-4 hover:opacity-75">{new URL(u).hostname.replace('www.', '')}</a></li>
-        ))}
-      </ul>
-    )}
-
-    <h2 class="mt-12 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-      Pautas de {autor.nome}
+  <article class="mx-auto max-w-[900px] px-5 py-10 sm:py-16">
+    <header class="flex flex-col items-start gap-6 sm:flex-row sm:gap-10">
+      {editor && <img src="/autores/jonathas-costa-rosto.webp" alt="Jonathas Costa" width="480" height="480" class="size-28 shrink-0 rounded-full sm:size-48" />}
+      <div>
+        <p class="mb-2 text-sm font-semibold text-ink-muted dark:text-dark-muted">{autor.cargo}</p>
+        <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">{autor.nome}<span class="text-accent dark:text-dark-accent">.</span></h1>
+        <p class="mt-5 max-w-[60ch] text-lg leading-relaxed">{bio}</p>
+        {editor && <>
+          <h2 class="mt-6 font-bold">Áreas de atuação</h2>
+          <p class="mt-1 leading-relaxed text-ink-muted dark:text-dark-muted">Inteligência artificial aplicada a negócios, produtos digitais, automações, sites e desenvolvimento web.</p>
+          <div class="mt-5 flex flex-wrap gap-5 text-sm font-semibold underline underline-offset-4">
+            <a href="https://somosjsc.com.br">Conheça a JSC ↗</a>
+            <a href="https://instagram.com/somosjsc">Instagram da JSC ↗</a>
+          </div>
+        </>}
+        {(editor || isTeam) && <a href="/politica-editorial#como-produzimos" class="mt-5 inline-block text-sm font-semibold underline underline-offset-4">Como produzimos as pautas</a>}
+      </div>
+    </header>
+    <h2 class="mt-12 border-t border-rule pt-7 text-2xl font-bold tracking-tight dark:border-dark-rule">
+      {isTeam ? 'Pautas da Redação' : `Pautas de ${autor.nome}`}
     </h2>
+    {!pautas.length && <p class="mt-4">Ainda não há pautas com esta assinatura.</p>}
     <ul class="mt-4 divide-y divide-[var(--color-rule)] dark:divide-[var(--color-dark-rule)]">
       {pautas.map((p) => (
         <li class="py-4">

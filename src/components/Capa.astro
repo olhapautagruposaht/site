@@ -1,0 +1,16 @@
+---
+import type { Pauta } from '../data/pautas';
+import { imageSrcset } from '../lib/image-variants';
+interface Props { pauta: Pauta; principal?: boolean; sizes?: string }
+const { pauta, principal = false, sizes = '(min-width: 1024px) 340px, (min-width: 640px) 50vw, 100vw' } = Astro.props;
+const cores = { ia: '#ff6868', tecnologia: '#79bdff', seguranca: '#ffbc68', negocios: '#70dfb6', guias: '#c1a7ff' };
+---
+<div class="relative aspect-video w-full overflow-hidden rounded-2xl bg-rule dark:bg-dark-rule">
+  <img src={pauta.imagem.url} srcset={imageSrcset(pauta.imagem.url)} sizes={sizes}
+    alt={pauta.imagem.alt} width="1600" height="900" decoding="async"
+    loading={principal ? 'eager' : 'lazy'} fetchpriority={principal ? 'high' : undefined}
+    class="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.025]" />
+  <span class="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-full bg-black/75 px-3 py-1.5 text-xs font-semibold text-white">
+    <span class="size-2 rounded-full" style={{ backgroundColor: cores[pauta.trilha] }}></span>{pauta.trilhaLabel}
+  </span>
+</div>

@@ -1,0 +1,12 @@
+---
+import type { Pauta } from '../data/pautas';
+interface Props { pauta: Pauta }
+const selo = Astro.props.pauta.veredito?.selo;
+const rotulos = { vale: 'Vale a pena', espere: 'Espere', fuja: 'Fuja' };
+const cores = {
+  vale: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
+  espere: 'bg-amber-500/15 text-amber-900 dark:text-amber-200',
+  fuja: 'bg-red-500/10 text-red-800 dark:text-red-300',
+};
+---
+{selo && <span class:list={['inline-block rounded-full px-2.5 py-1 text-xs font-semibold', cores[selo]]}>{rotulos[selo]}</span>}

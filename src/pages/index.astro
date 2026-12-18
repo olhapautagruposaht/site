@@ -1,47 +1,23 @@
 ---
-import { imageSrcset, imageVariant } from '../lib/image-variants';
+import { imageSrcset } from '../lib/image-variants';
 import { SOCIAL_PROFILES } from '../data/site';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PushOptIn from '../components/PushOptIn.astro';
 import { TRILHAS } from '../data/pautas';
-import { fetchPautaPage } from '../lib/supabase';
+import CardPauta from '../components/CardPauta.astro';
+import Veredito from '../components/Veredito.astro';
+import { montarCapa } from '../lib/capa';
+import { fetchPautaPage, maisLidas } from '../lib/supabase';
 
-// A home mostra as 40 mais recentes; o resto fica em /pagina/N e nas editorias.
-const { items: recentes, total: totalPautas } = await fetchPautaPage({ limit: 40 });
-const heroPauta = recentes.find((p) => p.destaque) ?? recentes[0];
-const remaining = recentes.filter((p) => p.slug !== heroPauta.slug);
-// Preserva a ordem sempre que possível e intercala fotos que se acumulariam no fim.
-const contagem = new Map<string, number>();
-for (const { imagem } of remaining) contagem.set(imagem.url, (contagem.get(imagem.url) ?? 0) + 1);
-for (let i = 0; i < remaining.length; i++) {
-  const anterior = (remaining[i - 1] ?? heroPauta).imagem.url;
-  const metade = (remaining.length - i) / 2;
-  const urgente = [...contagem].find(([url, n]) => url !== anterior && n > metade)?.[0];
-  const proxima = remaining.findIndex((p, j) => j >= i &&
-    (urgente ? p.imagem.url === urgente : p.imagem.url !== anterior));
-  if (proxima > i) remaining.splice(i, 0, ...remaining.splice(proxima, 1));
-  const url = remaining[i].imagem.url;
-  contagem.set(url, contagem.get(url)! - 1);
-}
-const allPautas = [heroPauta, ...remaining];
-const featuredPair = remaining.slice(0, 2);
-const featuredTrio = remaining.slice(2, 5);
-// Pautas já exibidas nos destaques não se repetem na lista (voltam só quando o leitor filtra por editoria).
-const featuredSlugs = new Set([heroPauta, ...featuredPair, ...featuredTrio].map((p) => p.slug));
-const moreCount = totalPautas - featuredSlugs.size;
+const [{ items, total }, ranking] = await Promise.all([fetchPautaPage({ limit: 80 }), maisLidas()]);
+const { manchete, destaques, lidas, blocos } = montarCapa(items, ranking);
+const allPautas = [...(manchete ? [manchete] : []), ...destaques.map(c => c.pauta), ...lidas, ...blocos.flatMap(b => b.itens.map(c => c.pauta))];
 
 // Cache de borda curto na home: pauta agendada que entra no ar aparece em até ~1 min.
 Astro.response.headers.set(
   'Cache-Control',
   'public, max-age=60, s-maxage=60, stale-while-revalidate=600'
 );
-
-const formatFullDate = (iso: string) =>
-  new Intl.DateTimeFormat('pt-BR', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(iso));
 
 const homeJsonLd = {
   '@context': 'https://schema.org',
@@ -78,7 +54,7 @@ const homeJsonLd = {
     },
     {
       '@type': 'ItemList',
-      name: 'Últimas pautas do OlhaPauta',
+      name: 'Capa do OlhaPauta',
       itemListElement: allPautas.map((p, i) => ({
         '@type': 'ListItem',
         position: i + 1,
@@ -93,18 +69,13 @@ const homeJsonLd = {
 <BaseLayout
   title="OlhaPauta | Inteligência Artificial, Tecnologia e Negócios"
   description="Inteligência artificial para quem usa, trabalha e decide no Brasil: ferramentas de IA, golpes com IA, IA nos negócios e guias práticos."
-  ogImage={heroPauta.imagem.url}
+  ogImage={manchete?.imagem.url}
   canonicalPath="/"
   jsonLd={homeJsonLd}
-  preloadImage={{ src: heroPauta.imagem.url, srcset: imageSrcset(heroPauta.imagem.url), sizes: '(min-width: 1024px) 640px, 100vw' }}
+  preloadImage={manchete && { src: manchete.imagem.url, srcset: imageSrcset(manchete.imagem.url), sizes: '(min-width: 1024px) 620px, 100vw' }}
 >
-  <!-- Apple Newsroom Style Canvas (#F5F5F7 light / #0C0D10 dark with elevated crisp cards) -->
-  <div class="bg-[var(--color-surface)] dark:bg-[#0D0E11] transition-colors duration-200">
-    <section class="mx-auto max-w-[980px] px-5 pt-10 pb-16 sm:pt-14 sm:pb-20">
-      <h1 class="text-[28px] sm:text-[32px] font-bold tracking-[-0.028em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] mb-7">
-        Últimas pautas<span class="text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">.</span>
-      </h1>
-
+  <div class="bg-surface dark:bg-[#0D0E11]">
+    <div class="mx-auto max-w-[1100px] px-5 pt-7 pb-16 sm:pt-10">
       <!-- Atalhos das editorias no celular (o menu do cabeçalho só aparece a partir do tablet) -->
       <nav class="md:hidden -mx-5 -mt-3 mb-6 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Editorias">
         <ul class="flex w-max gap-2">
@@ -124,146 +95,36 @@ const homeJsonLd = {
         </ul>
       </nav>
 
-      <!-- Row 1: Full-width Horizontal Hero Card (Apple Newsroom Signature) -->
-      <article class="group overflow-hidden rounded-[20px] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] transition-shadow duration-300 hover:shadow-[0_12px_36px_rgba(0,0,0,0.06)] dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
-        <a
-          href={`/pauta/${heroPauta.slug}`}
-          data-astro-prefetch="viewport"
-          class="grid lg:grid-cols-12 rounded-[20px]"
-        >
-          <div class="lg:col-span-7 overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
-            <img
-              src={heroPauta.imagem.url}
-              srcset={imageSrcset(heroPauta.imagem.url)}
-              sizes="(min-width: 1024px) 640px, 100vw"
-              alt={heroPauta.imagem.alt}
-              title={heroPauta.titulo}
-              width="1600"
-              height="900"
-              fetchpriority="high"
-              decoding="async"
-              class="h-full w-full aspect-[16/10] lg:aspect-auto object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-            />
-          </div>
+      {manchete ? <CardPauta pauta={manchete} principal /> : <h1>Em breve, novas pautas.</h1>}
+      {destaques.length > 0 && <div class="mt-6 grid gap-6 md:grid-cols-3">
+        {destaques.map(card => <CardPauta {...card} />)}
+      </div>}
 
-          <div class="lg:col-span-5 flex flex-col justify-between p-7 sm:p-9">
-            <div>
-              <span class="text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">
-                {heroPauta.trilhaLabel}
-              </span>
-
-              <h2 class:list={['mt-2.5 font-bold leading-[1.15] tracking-[-0.028em] break-words text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]', heroPauta.titulo.length > 90 ? 'text-[21px] sm:text-[24px]' : 'text-[24px] sm:text-[28px]']}>
-                {heroPauta.titulo}
-              </h2>
-
-              <p class="mt-3.5 text-[15px] leading-[1.55] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)] line-clamp-3">
-                {heroPauta.resumoCurto}
-              </p>
-            </div>
-
-            <div class="mt-7 flex items-center justify-between text-[13px] font-medium text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
-              <time datetime={heroPauta.dataISO}>{formatFullDate(heroPauta.dataISO)}</time>
-              <span>{heroPauta.tempoLeitura.toLowerCase()}</span>
-            </div>
-          </div>
-        </a>
-      </article>
-
-      <!-- Row 2: Two Medium Cards Side-by-Side (only when there are 2+ pautas) -->
-      {featuredPair.length > 0 && (
-        <div class={`mt-7 grid gap-7 ${featuredPair.length === 1 ? 'md:grid-cols-1' : 'md:grid-cols-2'}`}>
-          {featuredPair.map((pauta) => (
-            <article class="group flex flex-col overflow-hidden rounded-[20px] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] transition-shadow duration-300 hover:shadow-[0_12px_36px_rgba(0,0,0,0.06)] dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
-              <a
-                href={`/pauta/${pauta.slug}`}
-                data-astro-prefetch="viewport"
-                class="flex flex-1 flex-col rounded-[20px]"
-              >
-                <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
-                  <img
-                    src={pauta.imagem.url}
-                    srcset={imageSrcset(pauta.imagem.url)}
-                    sizes="(min-width: 768px) 480px, 100vw"
-                    alt={pauta.imagem.alt}
-                    title={pauta.titulo}
-                    width="1200"
-                    height="675"
-                    loading="lazy"
-                    decoding="async"
-                    class="aspect-[16/10] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                  />
-                </div>
-
-                <div class="flex flex-1 flex-col justify-between p-7">
-                  <div>
-                    <span class="text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">
-                      {pauta.trilhaLabel}
-                    </span>
-
-                    <h2 class="mt-2 text-[21px] sm:text-[23px] font-bold leading-[1.2] tracking-[-0.022em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-                      {pauta.titulo}
-                    </h2>
-                  </div>
-
-                  <div class="mt-6 flex items-center justify-between text-[13px] font-medium text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
-                    <time datetime={pauta.dataISO}>{formatFullDate(pauta.dataISO)}</time>
-                    <span>{pauta.tempoLeitura.toLowerCase()}</span>
-                  </div>
-                </div>
+      {lidas.length > 0 && (
+        <section class="mt-12 border-y border-rule py-8 dark:border-dark-rule lg:grid lg:grid-cols-[1fr_2fr] lg:gap-12">
+          <h2 class="mb-4 text-[28px] font-bold leading-tight tracking-tight lg:text-[36px]">Mais lidas da semana<span class="text-accent dark:text-dark-accent">.</span></h2>
+          <ol class="divide-y divide-rule dark:divide-dark-rule">
+            {lidas.map((p, i) => <li>
+              <a href={`/pauta/${p.slug}`} class="flex items-baseline gap-5 py-4 font-semibold leading-snug tracking-tight hover:underline">
+                <span class="text-xl font-bold tabular-nums text-accent dark:text-dark-accent">0{i + 1}</span>
+                <span>{p.titulo} <Veredito pauta={p} /></span>
               </a>
-            </article>
-          ))}
-        </div>
+            </li>)}
+          </ol>
+        </section>
       )}
-
-      <!-- Row 3: Three Compact Cards (only when there are 4+ pautas) -->
-      {featuredTrio.length > 0 && (
-        <div class="mt-7 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-          {featuredTrio.map((pauta) => (
-            <article class="group flex flex-col overflow-hidden rounded-[20px] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] transition-shadow duration-300 hover:shadow-[0_12px_36px_rgba(0,0,0,0.06)] dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
-              <a
-                href={`/pauta/${pauta.slug}`}
-                data-astro-prefetch="viewport"
-                class="flex flex-1 flex-col rounded-[20px]"
-              >
-                <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
-                  <img
-                    src={pauta.imagem.url}
-                    srcset={imageSrcset(pauta.imagem.url)}
-                    sizes="(min-width: 768px) 300px, 100vw"
-                    alt={pauta.imagem.alt}
-                    title={pauta.titulo}
-                    width="800"
-                    height="450"
-                    loading="lazy"
-                    decoding="async"
-                    class="aspect-[16/10] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                  />
-                </div>
-
-                <div class="flex flex-1 flex-col justify-between p-6">
-                  <div>
-                    <span class="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">
-                      {pauta.trilhaLabel}
-                    </span>
-
-                    <h2 class="mt-2 text-[18px] font-bold leading-[1.25] tracking-[-0.018em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-                      {pauta.titulo}
-                    </h2>
-                  </div>
-
-                  <div class="mt-5 flex items-center justify-between text-[12px] font-medium text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
-                    <time datetime={pauta.dataISO}>{formatFullDate(pauta.dataISO)}</time>
-                    <span>{pauta.tempoLeitura.toLowerCase()}</span>
-                  </div>
-                </div>
-              </a>
-            </article>
-          ))}
-        </div>
-      )}
-
-      <!-- Newsletter logo após os destaques: o leitor já viu o que o OlhaPauta entrega -->
+      <div id="indice">
+        {blocos.map(b => <section class="mt-12">
+          <div class="mb-5 flex items-center justify-between gap-3">
+            <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">{b.titulo}</h2>
+            {(b.href !== '/pagina/2' || total > 12) && <a href={b.href} aria-label={`Ver tudo em ${b.titulo}`} class="shrink-0 py-3 text-sm font-semibold hover:underline">Ver tudo <span aria-hidden="true">→</span></a>}
+          </div>
+          <div class:list={['grid gap-6', b.itens.length === 2 ? 'sm:grid-cols-2' : b.itens.length > 2 && 'sm:grid-cols-2 lg:grid-cols-3']}>
+            {b.itens.map(card => <CardPauta {...card} horizontal={b.itens.length === 1 && !card.semFoto} />)}
+          </div>
+        </section>)}
+      </div>
+      {total > 12 && !blocos.some(b => b.href === '/pagina/2') && <a href="/pagina/2" class="mx-auto mt-10 block w-fit rounded-full bg-paper px-6 py-3 text-sm font-semibold hover:underline dark:bg-dark-surface">Ver arquivo de pautas →</a>}
       <aside class="mt-10 rounded-[20px] bg-[var(--color-ink)] dark:bg-[var(--color-dark-surface)] dark:ring-1 dark:ring-[var(--color-dark-rule)] p-7 sm:p-10" aria-labelledby="home-newsletter-title">
         <div class="grid gap-7 lg:grid-cols-12 lg:items-center">
           <div class="lg:col-span-7">
@@ -300,150 +161,6 @@ const homeJsonLd = {
         </div>
       </aside>
       <PushOptIn />
-    </section>
+    </div>
   </div>
-
-  <!-- Section 2: "Mais do OlhaPauta" (only rendered when there are 2+ pautas) -->
-  {moreCount > 0 && (
-    <section id="indice" class="mx-auto max-w-[980px] px-5 pt-16 pb-6">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] pb-5">
-        <h2 class="text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-          Mais do OlhaPauta<span class="text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">.</span>
-        </h2>
-
-        <!-- Filter Pills -->
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar pautas por tema">
-          <button
-            type="button"
-            data-filter="all"
-            aria-pressed="true"
-            class="filter-btn active rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)] dark:bg-[var(--color-dark-ink)] dark:text-[var(--color-dark-paper)] dark:border-[var(--color-dark-ink)]"
-          >
-            Todas
-          </button>
-          {TRILHAS.map((trilha) => (
-            <button
-              type="button"
-              id={`pautas-${trilha.slug}`}
-              data-filter={trilha.slug}
-              aria-pressed="false"
-              class="filter-btn rounded-full px-3.5 py-1.5 text-xs font-medium border border-[var(--color-rule)] dark:border-[var(--color-dark-rule)] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)] hover:border-[var(--color-ink)] dark:hover:border-[var(--color-dark-ink)] transition-colors cursor-pointer"
-            >
-              {trilha.nome}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <!-- Compact 2-Column List -->
-      <div class="mt-2 grid gap-x-10 md:grid-cols-2 divide-y divide-[var(--color-rule)] dark:divide-[var(--color-dark-rule)] md:divide-y-0">
-        {allPautas.map((pauta) => (
-          <article
-            data-trilha={pauta.trilha}
-            data-featured={featuredSlugs.has(pauta.slug) ? '1' : undefined}
-            class:list={[
-              'pauta-row group py-6 md:border-b md:border-[var(--color-rule)] md:dark:border-[var(--color-dark-rule)]',
-              featuredSlugs.has(pauta.slug) && 'hidden',
-            ]}
-          >
-            <a
-              href={`/pauta/${pauta.slug}`}
-              data-astro-prefetch="viewport"
-              class="flex items-start gap-4 rounded-xl"
-            >
-              <div class="h-[88px] w-[124px] shrink-0 overflow-hidden rounded-xl bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)]">
-                <img
-                  src={imageVariant(pauta.imagem.url, 400)}
-                  alt={pauta.imagem.alt}
-                  title={pauta.titulo}
-                  width="248"
-                  height="176"
-                  loading="lazy"
-                  decoding="async"
-                  class="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                />
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <span class="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
-                  {pauta.trilhaLabel}
-                </span>
-                <h3 class="mt-1 text-[15px] sm:text-[16px] font-semibold leading-[1.3] tracking-[-0.015em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] group-hover:opacity-75 transition-opacity line-clamp-2">
-                  {pauta.titulo}
-                </h3>
-                <p class="mt-2 text-[12px] text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
-                  {formatFullDate(pauta.dataISO)}
-                </p>
-              </div>
-            </a>
-          </article>
-        ))}
-      </div>
-
-      {allPautas.length > 6 && (
-        <div class="mt-10 flex items-center justify-center">
-          <a
-            href="/pagina/2"
-            data-astro-prefetch="viewport"
-            class="group inline-flex items-center gap-3 rounded-full bg-[var(--color-surface)] dark:bg-[var(--color-dark-surface)] px-6 py-3 text-[13px] font-semibold text-[var(--color-ink)] dark:text-[var(--color-dark-ink)] hover:opacity-80 transition-opacity"
-          >
-            <span class="op-dot-hover inline-block h-2 w-2 rounded-full bg-[var(--color-accent)] dark:bg-[var(--color-dark-accent)]"></span>
-            <span>Ver mais pautas</span>
-            <span class="text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)] transition-transform group-hover:translate-x-1">→</span>
-          </a>
-        </div>
-      )}
-    </section>
-  )}
-
-  <script is:inline>
-    document.addEventListener('astro:page-load', () => {
-      const buttons = document.querySelectorAll('.filter-btn');
-      const rows = document.querySelectorAll('.pauta-row');
-      if (!buttons.length) return;
-
-      const activeClasses = [
-        'bg-[var(--color-ink)]',
-        'text-[var(--color-paper)]',
-        'border-[var(--color-ink)]',
-        'dark:bg-[var(--color-dark-ink)]',
-        'dark:text-[var(--color-dark-paper)]',
-        'dark:border-[var(--color-dark-ink)]',
-      ];
-
-      const inactiveClasses = [
-        'border-[var(--color-rule)]',
-        'dark:border-[var(--color-dark-rule)]',
-        'text-[var(--color-ink-muted)]',
-        'dark:text-[var(--color-dark-muted)]',
-      ];
-
-      buttons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const filter = btn.getAttribute('data-filter');
-
-          buttons.forEach((b) => {
-            b.setAttribute('aria-pressed', 'false');
-            b.classList.remove(...activeClasses);
-            b.classList.add(...inactiveClasses);
-          });
-          btn.setAttribute('aria-pressed', 'true');
-          btn.classList.remove(...inactiveClasses);
-          btn.classList.add(...activeClasses);
-
-          rows.forEach((row) => {
-            const trilha = row.getAttribute('data-trilha');
-            // "Todas" mostra só o que não está nos destaques; uma editoria mostra todas as pautas dela.
-            const visible = filter === 'all' ? row.getAttribute('data-featured') !== '1' : trilha === filter;
-            if (visible) {
-              row.classList.remove('hidden');
-            } else {
-              row.classList.add('hidden');
-            }
-          });
-        });
-      });
-
-    });
-  </script>
 </BaseLayout>

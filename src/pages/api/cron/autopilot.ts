@@ -5,6 +5,7 @@ import {
 } from '../../../lib/autopilot';
 import { getRuntimeEnv } from '../../../lib/env';
 import { findCoveredTopic } from '../../../lib/editorial-duplicates';
+import { draftAction } from '../admin/draft-actions';
 import { POST as discoverRoute } from '../admin/discover';
 import { POST as generateRoute } from '../admin/generate';
 import { POST as imageRoute } from '../admin/generate-image';
@@ -74,6 +75,33 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     if (!config.enabled) return respond({ ok: true, skipped: 'Piloto automático desligado.' });
     if (runs.some((r) => r.status === 'running')) return respond({ ok: true, skipped: 'Há uma produção em andamento.' });
     const slot = dueSlots(config, runs, now)[0];
+    // Nos intervalos da produção, cada reserva consome uma das 12 tentativas do dia.
+    if (!slot && !manual && config.mode === 'schedule') {
+      const path = '/api/admin/draft-actions';
+      const fix = makeCaller(new URL(request.url).origin, keys[0], { [path]: draftAction(true) }, { cookies, locals });
+      const results: string[] = [];
+      const started = Date.now();
+      while (results.length < 2 && Date.now() - started < BUDGET_MS) {
+        const queue = await client.from('pautas').select('id', { count: 'exact', head: true })
+          .eq('status', 'published').gt('published_at', new Date().toISOString());
+        if (queue.error) return respond({ ok: false, error: queue.error.message }, 503);
+        if ((queue.count ?? 0) >= config.max_queue) break;
+        const claim = await client.rpc('claim_autopilot_fix');
+        if (claim.error) return respond({ ok: false, error: claim.error.message }, 503);
+        if (!claim.data) break;
+        let reason = 'Falha na correção automática.';
+        try {
+          const result = await fix(path, { id: claim.data, action: 'fix' });
+          reason = result.data?.message || result.data?.error || reason;
+        } catch (error) {
+          if (error instanceof Error) reason = error.message;
+        }
+        const done = await client.rpc('finish_autopilot_fix', { p_id: claim.data, p_reason: reason });
+        if (done.error) return respond({ ok: false, error: done.error.message }, 503);
+        results.push(done.data);
+      }
+      return respond({ ok: true, fixes: results });
+    }
     if (!slot) return respond({ ok: true, skipped: 'Nenhum horário pendente agora.' });
     const { count } = await client.from('pautas').select('id', { count: 'exact', head: true })
       .eq('status', 'published').gt('published_at', now.toISOString());

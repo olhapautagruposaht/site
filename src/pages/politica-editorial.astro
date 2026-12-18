@@ -16,10 +16,23 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       Como escolhemos, apuramos, revisamos, atualizamos e corrigimos o que publicamos sobre IA, tecnologia, segurança, negócios e guias práticos.
     </p>
 
-    <div class="editorial-prose mt-10 text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
+    <aside class="mt-8 rounded-2xl bg-surface p-6 dark:bg-dark-surface">
+      <a href="/autor/jonathas-costa" class="inline-flex items-center gap-3 hover:underline">
+        <img src="/autores/jonathas-costa-rosto.webp" width="52" height="52" alt="" class="rounded-full" />
+        <span><strong class="block">Jonathas Costa</strong><span class="text-sm text-ink-muted dark:text-dark-muted">Editor-chefe e responsável editorial</span></span>
+      </a>
+      <nav aria-label="Nesta política" class="mt-5 flex flex-wrap gap-x-5 gap-y-3 border-t border-rule pt-4 text-sm font-semibold dark:border-dark-rule">
+        <a href="#fontes" class="hover:underline">Fontes ↓</a>
+        <a href="#como-produzimos" class="hover:underline">Uso de IA ↓</a>
+        <a href="#correcoes" class="hover:underline">Correções ↓</a>
+        <a href="/contato" class="hover:underline">Avisar sobre um erro →</a>
+      </nav>
+    </aside>
+
+    <div class="editorial-prose [&_a]:underline [&_a]:underline-offset-4 [&_h2]:scroll-mt-20 mt-10 text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
       <h2 id="independencia">1. Independência e critério editorial</h2>
       <p>
-        Escolhemos as pautas pela relevância para o leitor brasileiro: o que mudou, quem é afetado e o que a pessoa pode fazer a partir disso. Publicidade não influencia o que cobrimos nem como cobrimos. Conteúdo patrocinado ou parceria comercial, quando existir, é identificado de forma explícita no próprio texto.
+        Escolhemos as pautas pela relevância para o leitor brasileiro: o que mudou, quem é afetado e o que a pessoa pode fazer a partir disso. Anúncios não influenciam a escolha das pautas nem os vereditos. Conteúdo patrocinado ou parceria comercial, quando existir, é identificado de forma explícita no próprio texto.
       </p>
 
       <h2 id="fontes">2. Fontes e apuração</h2>
@@ -46,7 +59,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <strong>Verificação.</strong> Antes de ir ao ar, uma etapa separada confere se cada número, nome, data e citação do título e do texto aparece nas fontes consultadas. Ela também verifica se o título cumpre o que promete e se já publicamos algo parecido. O texto só leva links externos para as fontes que foram de fato consultadas, e elas ficam listadas no fim de cada pauta.
         </li>
         <li>
-          <strong>Pauta reprovada não vai ao ar.</strong> Quando a verificação encontra uma afirmação sem fonte, o texto é reescrito e conferido de novo. Se o problema continuar, a pauta fica guardada como rascunho e não é publicada.
+          <strong>Pauta reprovada não vai ao ar.</strong> Quando a verificação encontra uma afirmação sem fonte, o texto é reescrito e conferido de novo. Se o problema continuar, o texto fica como rascunho. No fluxo automático, esse rascunho pode passar por mais uma tentativa de correção e verificação. Se for repetido ou reprovado de novo, é arquivado.
         </li>
         <li>
           <strong>Imagens.</strong> As capas geradas por IA são cenas ilustrativas, com pessoas fictícias. Elas não retratam pessoas reais nem registram o acontecimento descrito, e o crédito indica "Imagem gerada por IA". Fotos de bancos de imagens trazem o nome do autor e do banco.
@@ -56,7 +69,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         A IA não é fonte: nenhuma informação é publicada só porque um modelo a afirmou.
       </p>
       <p>
-        <strong>O que a assinatura indica.</strong> Pautas assinadas pela <a href="/autor/redacao-olhapauta" class="underline underline-offset-4 hover:opacity-75">Redação OlhaPauta</a> são produzidas por esse processo, com verificação automática, e vão ao ar sem a leitura individual de um editor. O editor acompanha o que é publicado e corrige o que for preciso. Pautas assinadas por uma pessoa foram lidas e editadas por ela antes da publicação.
+        <strong>O que a assinatura indica.</strong> Pautas assinadas pela <a href="/autor/redacao-olhapauta" class="underline underline-offset-4 hover:opacity-75">Redação OlhaPauta</a> são produzidas por esse processo, com verificação automática, e vão ao ar sem a leitura individual de um editor. O crédito de edição identifica quem responde pelo conteúdo e pelas correções. Ele não significa que houve revisão humana individual. Pautas assinadas por uma pessoa foram lidas e editadas por ela antes da publicação.
       </p>
 
       <h2 id="atualizacoes">4. Datas e atualizações</h2>
@@ -71,7 +84,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <h2 id="responsaveis">6. Quem responde pelo conteúdo</h2>
       <p>
-        A responsabilidade editorial por tudo o que o OlhaPauta publica, inclusive as pautas assinadas pela Redação, é do editor, Jonathas Costa. Veja o <a href="/equipe" class="underline underline-offset-4 hover:opacity-75">expediente</a> para conhecer a equipe e os canais de contato.
+        A responsabilidade editorial por tudo o que o OlhaPauta publica, inclusive as pautas assinadas pela Redação, é de <a href="/autor/jonathas-costa">Jonathas Costa</a>, fundador e editor-chefe. Ele acompanha as publicações e corrige o que for preciso. Veja o <a href="/equipe" class="underline underline-offset-4 hover:opacity-75">expediente</a> para conhecer a equipe e os canais de contato.
       </p>
     </div>
   </article>

@@ -17,39 +17,46 @@ function browserPath() {
 (async () => {
   const browser = await chromium.launch({ executablePath: browserPath() });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const urls = [base];
-    for (const [i, url] of urls.entries()) {
-      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-      if (!response.ok()) throw Error(url + ' HTTP ' + response.status());
-      if (!i) {
-        const links = await page.locator('a[href^="/pauta/"]').evaluateAll(items => items.map(a => a.href));
-        urls.push(...[...new Set(links)].slice(0, 3));
-        if (urls.length < 4) throw Error('Faltam pautas na página inicial.');
-      }
-      await page.evaluate(() => document.fonts.ready);
-      if (i) await page.locator('article figure img').first().evaluate(img => img.decode());
-      await page.waitForTimeout(1200);
-      console.log(url, await page.evaluate(() => {
-        const bottom = selector => Math.round(document.querySelector(selector)?.getBoundingClientRect().bottom);
-        const p = document.querySelector('#article-opening p, #article-body p');
-        if (!p) return { titulo: bottom('h1') };
-        const phrase = new Intl.Segmenter('pt-BR', { granularity: 'sentence' }).segment(p.textContent).containing(0);
-        const range = document.createRange();
-        range.selectNodeContents(p);
-        let remaining = phrase.segment.trimEnd().length;
-        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-          const node = walker.currentNode;
-          if (remaining <= node.length) {
-            range.setEnd(node, remaining);
-            break;
-          }
-          remaining -= node.length;
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const page = await browser.newPage({ viewport: { width, height }, isMobile: width === 390, hasTouch: width === 390 });
+      await page.addInitScript(() => localStorage.setItem('op-cookie-consent', 'essential'));
+      const urls = [base];
+      for (const [i, url] of urls.entries()) {
+        const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        if (!response.ok()) throw Error(url + ' HTTP ' + response.status());
+        if (!i) {
+          const links = await page.locator('article a[href^="/pauta/"]').evaluateAll(items => items.map(a => a.href));
+          if (!links.length) throw Error('Faltam pautas na página inicial.');
+          urls.push(links[0], new URL('/autor/jonathas-costa', base).href);
         }
-        return { titulo: bottom('h1'), capa: bottom('article figure img'), fimDaFrase: Math.ceil(range.getBoundingClientRect().bottom) };
-      }));
-      await page.screenshot({ path: join(__dirname, 'out', (i ? 'pauta-' + i : 'home') + '.png') });
+        await page.evaluate(() => document.fonts.ready);
+        await page.locator(i === 1 ? 'article figure img' : 'article img').first()
+          .evaluate(img => img.decode().catch(() => console.warn('Imagem indisponível')));
+        await page.waitForTimeout(1200);
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) console.warn('Rolagem horizontal', width, url);
+        console.log(width, url, await page.evaluate(() => {
+          const bottom = selector => Math.round(document.querySelector(selector)?.getBoundingClientRect().bottom);
+          const p = document.querySelector('#article-opening p, #article-body p');
+          if (!p) return { titulo: bottom('h1') };
+          const phrase = new Intl.Segmenter('pt-BR', { granularity: 'sentence' }).segment(p.textContent).containing(0);
+          const range = document.createRange();
+          range.selectNodeContents(p);
+          let remaining = phrase.segment.trimEnd().length;
+          const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (remaining <= node.length) {
+              range.setEnd(node, remaining);
+              break;
+            }
+            remaining -= node.length;
+          }
+          return { titulo: bottom('h1'), capa: bottom('article figure img'), fimDaFrase: Math.ceil(range.getBoundingClientRect().bottom) };
+        }));
+        const nome = ['home', 'pauta', 'autor'][i];
+        await page.screenshot({ path: join(__dirname, 'out', `${nome}-${width}x${height}.png`) });
+      }
+      await page.close();
     }
   } finally {
     await browser.close();

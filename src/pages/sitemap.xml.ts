@@ -33,11 +33,12 @@ export const GET: APIRoute = async () => {
       priority: '0.7',
       changefreq: 'daily',
     })),
-    ...[...new Set(pautas.map((p) => slugifyAuthor(p.autor.nome)))].map((a) => ({
+    ...[...new Set(['jonathas-costa', 'redacao-olhapauta', ...pautas.map((p) => slugifyAuthor(p.autor.nome))])].map((a) => ({
       loc: `${base}/autor/${a}`,
       priority: '0.5',
       changefreq: 'weekly',
     })),
+    { loc: `${base}/vale-a-pena`, priority: '0.8', changefreq: 'daily' },
     { loc: `${base}/sobre`, priority: '0.5', changefreq: 'monthly' },
     { loc: `${base}/equipe`, priority: '0.5', changefreq: 'monthly' },
     { loc: `${base}/politica-editorial`, priority: '0.5', changefreq: 'monthly' },

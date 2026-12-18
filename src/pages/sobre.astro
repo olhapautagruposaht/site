@@ -1,49 +1,40 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { AUTHOR_BIOS } from '../data/site';
+const recursos = [
+  ['Veredito', 'Vale a pena, espere ou fuja. Explicamos o motivo para você decidir antes de gastar.', '/vale-a-pena'],
+  ['Funciona no Brasil?', 'Confira a disponibilidade, o suporte ao português e o preço para quem paga em reais.', '/pautas/ia'],
+  ['O que fazer agora', 'Passos para configurar uma ferramenta, proteger uma conta ou resolver um problema.', '/pautas/guias'],
+  ['Radar de golpes', 'Conheça as fraudes da semana, veja como reconhecer os sinais e avise a família.', '/radar-de-golpes'],
+];
 ---
-
-<BaseLayout
-  title="Sobre o OlhaPauta | IA, Tecnologia, Segurança e Negócios"
-  description="O OlhaPauta é uma publicação independente brasileira sobre IA, tecnologia, segurança, negócios e guias práticos, com fontes linkadas e correções abertas."
-  canonicalPath="/sobre"
->
-  <article class="mx-auto max-w-[650px] px-5 pt-14 pb-8">
-    <h1 class="text-[36px] sm:text-[44px] font-bold leading-[1.1] tracking-[-0.03em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-      Sobre o OlhaPauta<span class="text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">.</span>
-    </h1>
-
-    <p class="mt-5 text-[19px] leading-[1.5] text-[var(--color-ink-muted)] dark:text-[var(--color-dark-muted)]">
-      Uma publicação digital independente focada em explicar o que muda em IA, tecnologia, segurança e negócios para quem vive e trabalha no Brasil, com fontes linkadas e linguagem direta.
-    </p>
-
-    <div class="editorial-prose mt-10 text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-      <p>
-        O OlhaPauta nasceu com uma proposta direta: em vez de competir pelo volume frenético de manchetes curtas, cobrimos inteligência artificial e o que ela muda na vida de quem usa tecnologia, protege seus dados, toca um negócio ou trabalha com ferramentas de IA no Brasil. A IA é o eixo de todas as nossas editorias.
-      </p>
-
-      <h2>O que cobrimos</h2>
-      <ul>
-        <li><strong>IA:</strong> modelos, agentes e ferramentas de IA, o que lançou, quanto custa e o que já funciona no Brasil.</li>
-        <li><strong>Tecnologia:</strong> a IA dentro do celular, dos apps, da busca e dos sistemas do dia a dia.</li>
-        <li><strong>Segurança:</strong> golpes com IA, deepfakes, voz clonada, privacidade e proteção de dados.</li>
-        <li><strong>Negócios:</strong> IA nas empresas, no emprego e na carreira, com custo, retorno real e regulação.</li>
-        <li><strong>Guias:</strong> como usar ferramentas de IA, IAs grátis, comparativos com preço em reais e tutoriais testados.</li>
-      </ul>
-
-      <h2>Nossa abordagem de leitura</h2>
-      <p>
-        Acreditamos que informação de qualidade merece um ambiente calmo. Cada página do OlhaPauta é projetada para carregar instantaneamente, respeitar a atenção do leitor e facilitar a continuidade da leitura de uma pauta para a próxima.
-      </p>
-
-      <h2>Quem edita</h2>
-      <p>
-        O OlhaPauta é fundado e editado por <a href="/autor/jonathas-costa" class="underline underline-offset-4 hover:opacity-75"><strong>Jonathas Costa</strong></a>, empreendedor de tecnologia e criador de produtos digitais focado em Inteligência Artificial aplicada, automação editorial e negócios na internet.
-      </p>
-
-      <h2>Fale conosco</h2>
-      <p>
-        Tem uma sugestão de pauta, correção técnica ou proposta comercial? Acesse nossa página de <a href="/contato" class="underline underline-offset-4 hover:opacity-75">Contato</a> leia nossa <a href="/politica-editorial" class="underline underline-offset-4 hover:opacity-75">Política Editorial</a> ou veja o <a href="/equipe" class="underline underline-offset-4 hover:opacity-75">expediente</a>.
-      </p>
+<BaseLayout title="Sobre o OlhaPauta" description="O site que te diz se vale a pena. Conheça a equipe, os vereditos e a política de correções do OlhaPauta." canonicalPath="/sobre">
+  <article class="mx-auto max-w-[940px] px-5 py-12 sm:py-20">
+    <p class="mb-4 font-semibold text-ink-muted dark:text-dark-muted">Sobre o OlhaPauta</p>
+    <h1 class="max-w-[18ch] text-[40px] font-bold leading-[1.04] tracking-[-.045em] text-balance sm:text-6xl">O site que te diz se vale a pena<span class="text-accent dark:text-dark-accent">.</span></h1>
+    <p class="mt-6 max-w-[58ch] text-xl leading-relaxed text-ink-muted dark:text-dark-muted">Vale pagar por mais uma assinatura de IA? Dá para confiar naquele aplicativo? O OlhaPauta é uma publicação brasileira independente sobre tecnologia e as decisões que ela traz para o seu dia a dia.</p>
+    <section class="my-12 grid gap-4 sm:grid-cols-2" aria-label="O que você encontra aqui">
+      {recursos.map(([titulo, texto, href]) => <a href={href} class="group rounded-2xl bg-surface p-7 dark:bg-dark-surface">
+        <h2 class="text-xl font-bold tracking-tight group-hover:underline">{titulo} <span aria-hidden="true" class="text-accent dark:text-dark-accent">→</span></h2>
+        <p class="mt-2 leading-relaxed text-ink-muted dark:text-dark-muted">{texto}</p>
+      </a>)}
+    </section>
+    <section class="grid items-center gap-8 border-y border-rule py-10 sm:grid-cols-[2fr_3fr] dark:border-dark-rule">
+      <img src="/autores/jonathas-costa-retrato.webp" alt="Jonathas Costa, editor-chefe do OlhaPauta" width="900" loading="lazy" class="w-full rounded-2xl" />
+      <div>
+        <h2 class="text-3xl font-bold tracking-tight">Quem está por trás</h2>
+        <p class="mt-4 text-lg leading-relaxed">{AUTHOR_BIOS['jonathas-costa']}</p>
+        <a class="mt-5 inline-block font-semibold underline underline-offset-4" href="/autor/jonathas-costa">Conheça Jonathas Costa</a>
+      </div>
+    </section>
+    <div class="editorial-prose [&_a]:underline [&_a]:underline-offset-4 [&_h2]:scroll-mt-20 mx-auto mt-12 max-w-[650px]">
+      <h2>Como checamos</h2>
+      <p>Priorizamos documentos, dados públicos e comunicados oficiais. Nas pautas da <a href="/autor/redacao-olhapauta">Redação OlhaPauta</a>, a IA auxilia na apuração e na escrita. Uma etapa automática compara nomes, números, datas e citações com as fontes indicadas no texto.</p>
+      <p>Essas pautas podem ir ao ar sem leitura humana individual. O editor-chefe acompanha as publicações e responde pelas correções. Veja a <a href="/politica-editorial#como-produzimos">política editorial</a>.</p>
+      <h2>Como corrigimos</h2>
+      <p>Encontrou um erro? Envie o link e o trecho pelo <a href="/contato">canal de correções</a>. Conferimos a informação, corrigimos o texto e atualizamos a data. Quando a mudança altera o sentido da pauta, explicamos o que mudou em uma nota.</p>
+      <h2>Independência editorial</h2>
+      <p>Anúncios não influenciam nossas pautas nem nossos vereditos. Identificamos conteúdos patrocinados e parcerias comerciais no próprio texto.</p>
     </div>
   </article>
 </BaseLayout>

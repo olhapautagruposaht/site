@@ -102,6 +102,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       force?: boolean;
       scheduled_at?: string | null;
       auto_schedule?: boolean;
+      autopilot_fix?: boolean;
       daily_limit?: number;
       editorial_approval?: string;
       production_id?: string;
@@ -312,7 +313,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
           (calendar.data ?? []).map((row) => row.published_at), dailyLimit, new Date(Date.now() + 15_000)
         );
         if (!slot) return jsonError('Calendário cheio pelos próximos 30 dias.', 409);
-        const reservation = await client.rpc('reserve_editorial_slot', {
+        const reservation = await client.rpc(payload.autopilot_fix ? 'schedule_autopilot_fix' : 'reserve_editorial_slot', {
           p_record: record,
           p_edit_id: payload.id || null,
           p_slot: slot.iso,

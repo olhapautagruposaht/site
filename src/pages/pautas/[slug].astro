@@ -1,5 +1,5 @@
 ---
-import { imageSrcset } from '../../lib/image-variants';
+import CardPauta from '../../components/CardPauta.astro';
 import { ogImageForTrilha } from '../../data/site';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { TRILHAS } from '../../data/pautas';
@@ -20,12 +20,6 @@ Astro.response.headers.set(
   'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
 );
 
-const formatFullDate = (iso: string) =>
-  new Intl.DateTimeFormat('pt-BR', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(iso));
 
 const pageUrl = `https://olhapauta.com.br/pautas/${categoria.slug}`;
 
@@ -108,45 +102,7 @@ const jsonLd = {
       {pautas.length > 0 ? (
         <div class="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
           {pautas.map((pauta) => (
-            <article class="group flex flex-col overflow-hidden rounded-[20px] bg-[var(--color-paper)] dark:bg-[var(--color-dark-surface)] transition-shadow duration-300 hover:shadow-[0_12px_36px_rgba(0,0,0,0.06)] dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
-              <a
-                href={`/pauta/${pauta.slug}`}
-                data-astro-prefetch="viewport"
-                class="flex flex-1 flex-col focus:outline-none"
-              >
-                <div class="overflow-hidden bg-[var(--color-rule)] dark:bg-[var(--color-dark-rule)]">
-                  <img
-                    src={pauta.imagem.url}
-                    srcset={imageSrcset(pauta.imagem.url)}
-                    sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw"
-                    alt={pauta.imagem.alt}
-                    title={pauta.titulo}
-                    width="800"
-                    height="450"
-                    loading="lazy"
-                    decoding="async"
-                    class="aspect-[16/10] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                  />
-                </div>
-
-                <div class="flex flex-1 flex-col justify-between p-6">
-                  <div>
-                    <span class="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] dark:text-[var(--color-dark-accent)]">
-                      {pauta.trilhaLabel}
-                    </span>
-
-                    <h2 class="mt-2 text-[18px] font-bold leading-[1.25] tracking-[-0.018em] text-[var(--color-ink)] dark:text-[var(--color-dark-ink)]">
-                      {pauta.titulo}
-                    </h2>
-                  </div>
-
-                  <div class="mt-5 flex items-center justify-between text-[12px] font-medium text-[var(--color-ink-subtle)] dark:text-[var(--color-dark-subtle)]">
-                    <time datetime={pauta.dataISO}>{formatFullDate(pauta.dataISO)}</time>
-                    <span>{pauta.tempoLeitura.toLowerCase()}</span>
-                  </div>
-                </div>
-              </a>
-            </article>
+            <CardPauta pauta={pauta} />
           ))}
         </div>
       ) : (

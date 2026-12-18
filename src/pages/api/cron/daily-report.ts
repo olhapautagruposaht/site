@@ -28,7 +28,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
 
   const today = brtDayBounds(0);
   const tomorrow = brtDayBounds(1);
-  const [published, scheduled, runs, perf, subs, pushSubs, oldCovers] = await Promise.all([
+  const [published, scheduled, runs, perf, subs, pushSubs, oldCovers, fixes] = await Promise.all([
     client.from('pautas').select('titulo, slug').eq('status', 'published').gte('published_at', today.start).lt('published_at', today.end).lte('published_at', new Date().toISOString()),
     client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').gte('published_at', tomorrow.start).lt('published_at', tomorrow.end),
     client.from('autopilot_runs').select('status, message').eq('run_date', today.key),
@@ -36,6 +36,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     client.from('newsletter_subscribers').select('id', { count: 'exact', head: true }).gte('created_at', today.start),
     client.from('push_subscriptions').select('endpoint', { count: 'exact', head: true }),
     client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').or(LEGACY_COVER_FILTER),
+    client.from('autopilot_fixes').select('result').gte('started_at', today.start).lt('started_at', today.end),
   ]);
 
   // Leitores (Analytics) e receita (AdSense): opcionais; uma falha vira uma linha de aviso, não derruba o resumo.
@@ -82,6 +83,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     `Publicadas hoje: ${published.data?.length ?? 0}`,
     `Agendadas para amanhã: ${scheduled.count ?? 0}`,
     `Piloto: ${count('ok')} agendadas, ${count('draft')} rascunhos, ${count('discarded')} descartadas por repetir assunto, ${count('error')} falhas, ${count('skipped')} puladas`,
+    fixes.error ? 'Correções automáticas indisponíveis.' :
+      `Rascunhos corrigidos sozinhos: ${fixes.data.filter(f => f.result === 'scheduled').length} agendados, ${fixes.data.filter(f => f.result === 'archived').length} arquivados`,
     ...(errors.length ? [`Falhas: ${errors.join(' | ').slice(0, 300)}`] : []),
     ...(moneyLines.length ? ['', ...moneyLines] : []),
     ...(indexLines.length ? ['', ...indexLines] : []),

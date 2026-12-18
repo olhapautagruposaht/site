@@ -69,7 +69,7 @@ async function gscJson(token: string, url: string, body?: unknown) {
   return data;
 }
 
-async function fetchGoogle(saJson: string, start: string, end: string) {
+async function fetchGoogle(saJson: string, start: string, end: string, week: Week) {
   const token = await googleAccessToken(saJson);
   const sites = await gscJson(token, 'https://www.googleapis.com/webmasters/v3/sites');
   const entries: { siteUrl: string; permissionLevel: string }[] = (sites.siteEntry ?? [])
@@ -80,13 +80,18 @@ async function fetchGoogle(saJson: string, start: string, end: string) {
   const base = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site.siteUrl)}/searchAnalytics/query`;
 
   const rows: Row[] = [];
+  const weekly: Row[] = [];
   const types: [Source, string][] = [['google_web', 'web'], ['google_discover', 'discover'], ['google_news', 'googleNews']];
   for (const [source, type] of types) {
-    const data = await gscJson(token, base, { startDate: start, endDate: end, dimensions: ['page'], type, rowLimit: 1000, dataState: 'all' });
-    for (const r of data.rows ?? []) {
-      const path = toPath(r.keys[0]);
-      if (path) rows.push({ source, path, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position ?? null });
-    }
+    const pages = async (startDate: string, endDate: string, target: Row[]) => {
+      const data = await gscJson(token, base, { startDate, endDate, dimensions: ['page'], type, rowLimit: 1000, dataState: 'all' });
+      for (const r of data.rows ?? []) {
+        const path = toPath(r.keys[0]);
+        if (path) target.push({ source, path, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position ?? null });
+      }
+    };
+    await pages(start, end, rows);
+    await pages(week.start, week.end, weekly).catch(() => console.warn('Coleta semanal indisponível', source));
   }
   const q = await gscJson(token, base, { startDate: start, endDate: end, dimensions: ['query', 'page'], type: 'web', rowLimit: 2000, dataState: 'all' });
   const byQuery = new Map<string, QueryRow>();
@@ -103,12 +108,12 @@ async function fetchGoogle(saJson: string, start: string, end: string) {
       prev.position = prev.impressions ? weighted / prev.impressions : prev.position;
     }
   }
-  return { site: site.siteUrl, rows, queries: [...byQuery.values()] };
+  return { site: site.siteUrl, rows, weekly, queries: [...byQuery.values()] };
 }
 
 // ---------- Bing Webmaster (dados semanais; agrega as semanas do período) ----------
 
-async function fetchBing(apiKey: string, startMs: number) {
+async function fetchBing(apiKey: string, startMs: number, week: Week) {
   const siteUrl = encodeURIComponent(`https://${SITE_HOST}/`);
   const get = async (method: string) => {
     const res = await fetch(`https://ssl.bing.com/webmaster/api.svc/json/${method}?siteUrl=${siteUrl}&apikey=${apiKey}`, {
@@ -138,7 +143,34 @@ async function fetchBing(apiKey: string, startMs: number) {
   const rows = aggregate<Row>(pages, (x) => toPath(x.Query), (path) => ({ source: 'bing', path, clicks: 0, impressions: 0, ctr: 0, position: null }));
   const queryRows = aggregate<QueryRow>(queries, (x) => String(x.Query ?? '').trim().toLowerCase() || null,
     (query) => ({ source: 'bing', query, path: null, clicks: 0, impressions: 0, ctr: 0, position: null }));
-  return { rows, queries: queryRows };
+  const weekly = aggregate<Row>(pages.filter(x => {
+    const date = isoDate(Number(/\d+/.exec(x.Date)?.[0] ?? 0));
+    return date >= week.start && date <= week.end;
+  }), x => toPath(x.Query), path => ({ source: 'bing', path, clicks: 0, impressions: 0, ctr: 0, position: null }));
+  return { rows, weekly, queries: queryRows };
+}
+
+// Preserva as duas janelas e soma URLs que normalizam para o mesmo caminho.
+type Week = { start: string; end: string };
+function withWeek(rows: Row[], weekly: Row[], week: Week) {
+  const byPath = new Map<string, Row & { week_clicks: number; week_impressions: number; week_end: string }>();
+  for (const r of [...rows, ...weekly]) {
+    if (!byPath.has(r.path)) byPath.set(r.path, {
+      ...r, clicks: 0, impressions: 0, ctr: 0, week_clicks: 0, week_impressions: 0, week_end: week.end,
+    });
+  }
+  for (const r of rows) {
+    const total = byPath.get(r.path)!;
+    total.clicks += r.clicks;
+    total.impressions += r.impressions;
+    total.ctr = total.impressions ? total.clicks / total.impressions : 0;
+  }
+  for (const r of weekly) {
+    const total = byPath.get(r.path)!;
+    total.week_clicks += r.clicks;
+    total.week_impressions += r.impressions;
+  }
+  return [...byPath.values()];
 }
 
 // ---------- Gravação ----------
@@ -154,6 +186,7 @@ async function replaceSource(client: SupabaseClient, table: 'search_performance'
 
 export async function syncSearchPerformance(client: SupabaseClient, locals: unknown) {
   const runStart = new Date().toISOString();
+  const week = { start: isoDate(Date.now() - 7 * DAY), end: isoDate(Date.now() - DAY) };
   const endMs = Date.now() - 2 * DAY; // o Search Console fecha os dados com ~2 dias de atraso
   const startMs = endMs - 27 * DAY;
   const period = { period_start: isoDate(startMs), period_end: isoDate(endMs) };
@@ -162,9 +195,10 @@ export async function syncSearchPerformance(client: SupabaseClient, locals: unkn
   const saJson = getRuntimeEnv(locals, 'GSC_SERVICE_ACCOUNT');
   if (saJson) {
     try {
-      const google = await fetchGoogle(saJson, period.period_start, period.period_end);
+      const google = await fetchGoogle(saJson, period.period_start, period.period_end, week);
       for (const source of ['google_web', 'google_discover', 'google_news'] as const) {
-        const rows = google.rows.filter((r) => r.source === source).map((r) => ({ ...r, ...period, updated_at: runStart }));
+        const rows = withWeek(google.rows.filter(r => r.source === source),
+          google.weekly.filter(r => r.source === source), week).map((r) => ({ ...r, ...period, updated_at: runStart }));
         await replaceSource(client, 'search_performance', source, rows, runStart);
         summary[source] = { paginas: rows.length, cliques: rows.reduce((a, r) => a + r.clicks, 0), impressoes: rows.reduce((a, r) => a + r.impressions, 0) };
       }
@@ -182,8 +216,8 @@ export async function syncSearchPerformance(client: SupabaseClient, locals: unkn
   const bingKey = getRuntimeEnv(locals, 'BING_WEBMASTER_API_KEY');
   if (bingKey) {
     try {
-      const bing = await fetchBing(bingKey, startMs - 7 * DAY); // semanas que tocam o período
-      await replaceSource(client, 'search_performance', 'bing', bing.rows.map((r) => ({ ...r, ...period, updated_at: runStart })), runStart);
+      const bing = await fetchBing(bingKey, startMs - 7 * DAY, week); // semanas que tocam o período
+      await replaceSource(client, 'search_performance', 'bing', withWeek(bing.rows, bing.weekly, week).map((r) => ({ ...r, ...period, updated_at: runStart })), runStart);
       await replaceSource(client, 'search_queries', 'bing', bing.queries.map((q) => ({ ...q, period_end: period.period_end, updated_at: runStart })), runStart);
       summary.bing = { paginas: bing.rows.length, consultas: bing.queries.length, cliques: bing.rows.reduce((a, r) => a + r.clicks, 0) };
     } catch (e) {

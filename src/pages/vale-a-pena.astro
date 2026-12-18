@@ -1,0 +1,17 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CardPauta from '../components/CardPauta.astro';
+import { fetchPautaList } from '../lib/supabase';
+const pautas = await fetchPautaList({ comVeredito: true, limit: 100 });
+---
+<BaseLayout title="Vale a pena? | OlhaPauta" canonicalPath="/vale-a-pena" description="Veja quais produtos e serviços valem a pena, quando esperar e do que fugir.">
+  <div class="bg-surface dark:bg-dark-paper">
+    <section class="mx-auto max-w-[1100px] px-5 py-12">
+      <h1 class="mb-8 text-4xl font-bold tracking-tight">Vale a pena?</h1>
+      <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {pautas.map(pauta => <CardPauta pauta={pauta} />)}
+      </div>
+      {!pautas.length && <p>Ainda não há vereditos publicados.</p>}
+    </section>
+  </div>
+</BaseLayout>
