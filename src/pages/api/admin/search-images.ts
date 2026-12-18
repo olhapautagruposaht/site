@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { stockQueries, stockScore } from '../../../lib/cover-direction';
+import { officialCover } from '../../../lib/official-cover';
+import { inspectCover } from '../../../lib/cover-quality';
 import { storeImage } from '../../../lib/image-variants';
 import {
   NOINDEX_HEADERS,
@@ -13,7 +15,6 @@ import {
   readResponseBytesWithLimit,
 } from '../../../lib/security';
 
-const FREE_LICENSES = ['cc0', 'public domain', 'cc by', 'cc-by', 'pd-'];
 const ALLOWED_IMAGE_HOSTS = [
   'images.pexels.com',
   'pixabay.com',
@@ -48,12 +49,25 @@ function stripTags(html?: string): string {
   return (html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// Os bancos também devolvem títulos e etiquetas em inglês. Só descreve elementos identificados na foto.
+function photoAlt(description: string, credit: string) {
+  const subjects: [RegExp, string][] = [
+    [/\b(smartphone|phone|iphone|celular|telefone)\b/i, 'celular'],
+    [/\b(laptop|notebook|macbook)\b/i, 'notebook'],
+    [/\b(computer|computador|desktop)\b/i, 'computador'],
+    [/\b(tablet|ipad)\b/i, 'tablet'],
+    [/\b(keyboard|teclado)\b/i, 'teclado'],
+    [/\b(office|escritório)\b/i, 'escritório'],
+    [/\b(server|servers|servidores|data center)\b/i, 'servidores'],
+    [/\b(robot|robotics|robô)\b/i, 'robótica'],
+    [/\b(woman|man|person|people|mulher|homem|pessoa)\b/i, 'pessoa'],
+  ];
+  const items = subjects.filter(([pattern]) => pattern.test(description)).map(([, label]) => label);
+  return items.length ? `Foto ilustrativa com ${items.slice(0, 2).join(' e ')}` : `Imagem ilustrativa de ${credit}`;
+}
+
 function isCommercialFreeLicense(license: string): boolean {
-  const l = license.toLowerCase();
-  if (l.includes('nc') || l.includes('nd') || l.includes('fair use') || l.includes('copyrighted')) {
-    return false;
-  }
-  return FREE_LICENSES.some((ok) => l.includes(ok));
+  return /^(?:cc0|public domain|cc[ -]by(?:[ -]sa)?)(?: \d+\.\d+)?$/i.test(license);
 }
 
 function buildSearchTerms(titulo: string, trilha: string, customQuery?: string): string[] {
@@ -76,6 +90,41 @@ function buildSearchTerms(titulo: string, trilha: string, customQuery?: string):
   return ['data center', 'modern office', 'laptop'];
 }
 
+async function downloadStock(url: string, discover: boolean) {
+  const safeUrl = assertSafeExternalUrl(url, {
+    allowHosts: ALLOWED_IMAGE_HOSTS,
+  });
+
+  // Valida cada redirecionamento antes de seguir para o próximo host.
+  let currentUrl = safeUrl.toString();
+  let imgRes: Response | null = null;
+  for (let hop = 0; hop < 3; hop++) {
+    imgRes = await fetch(currentUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(12000),
+      headers: { 'User-Agent': 'OlhaPautaCMS/1.0 (+https://olhapauta.com.br)' },
+    });
+    if (imgRes.status >= 300 && imgRes.status < 400) {
+      await imgRes.body?.cancel();
+      const loc = imgRes.headers.get('location');
+      if (!loc) break;
+      const nextSafe = assertSafeExternalUrl(new URL(loc, currentUrl).toString(), {
+        allowHosts: ALLOWED_IMAGE_HOSTS,
+      });
+      currentUrl = nextSafe.toString();
+      continue;
+    }
+    break;
+  }
+
+  if (!imgRes?.ok) throw new Error('Não foi possível baixar a imagem.');
+  const bytes = await readResponseBytesWithLimit(imgRes, MAX_IMPORT_BYTES);
+  const mime = detectImageMimeFromMagicBytes(bytes);
+  if (!mime) throw new Error('O arquivo baixado não é uma imagem válida.');
+  if (discover && inspectCover(bytes).width < 1200) throw new Error('Imagem inválida ou com menos de 1200 px.');
+  return { bytes, mime };
+}
+
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const auth = await isAdminAuthenticated(request, cookies, locals);
   if (!auth.ok) {
@@ -88,8 +137,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   try {
     const body = await request.json();
 
-    // Mode 2: Import a selected free image into our own Supabase Storage bucket (fast CDN + permanent URL)
-    if (body?.importUrl) {
+    if (body?.importUrl || Array.isArray(body?.source_urls)) {
       const { client, error } = getServiceSupabase(locals);
       if (!client) {
         return new Response(JSON.stringify({ ok: false, error }), {
@@ -98,51 +146,14 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
         });
       }
 
-      const safeUrl = assertSafeExternalUrl(String(body.importUrl), {
-        allowHosts: ALLOWED_IMAGE_HOSTS,
-      });
-
-      // Follow at most 2 redirects, re-validating every hop against ALLOWED_IMAGE_HOSTS (SSRF-safe for Pixabay 302 -> cdn.pixabay.com)
-      let currentUrl = safeUrl.toString();
-      let imgRes: Response | null = null;
-      for (let hop = 0; hop < 3; hop++) {
-        imgRes = await fetch(currentUrl, {
-          redirect: 'manual',
-          signal: AbortSignal.timeout(12000),
-          headers: { 'User-Agent': 'OlhaPautaCMS/1.0 (+https://olhapauta.com.br)' },
-        });
-        if (imgRes.status >= 300 && imgRes.status < 400) {
-          const loc = imgRes.headers.get('location');
-          if (!loc) break;
-          const nextSafe = assertSafeExternalUrl(new URL(loc, currentUrl).toString(), {
-            allowHosts: ALLOWED_IMAGE_HOSTS,
-          });
-          currentUrl = nextSafe.toString();
-          continue;
-        }
-        break;
-      }
-
-      if (!imgRes || !imgRes.ok) {
-        return new Response(
-          JSON.stringify({ ok: false, error: `Não foi possível baixar a imagem (HTTP ${imgRes?.status ?? 0}).` }),
-          { status: 400, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
-        );
-      }
-
-      const bytes = await readResponseBytesWithLimit(imgRes, MAX_IMPORT_BYTES);
-      const realMime = detectImageMimeFromMagicBytes(bytes);
-      if (!realMime) {
-        return new Response(
-          JSON.stringify({ ok: false, error: 'O arquivo baixado não é uma imagem válida (JPG/PNG/WebP/AVIF).' }),
-          { status: 400, headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS } }
-        );
-      }
+      const official = Array.isArray(body.source_urls) ? await officialCover(body.source_urls) : null;
+      const file = official ?? (body.importUrl ? await downloadStock(String(body.importUrl), Boolean(body.discover_cover)) : null);
+      if (!file) return Response.json({ ok: false }, { headers: NOINDEX_HEADERS });
 
       const now = new Date();
       const baseName = slugify(String(body.titulo || 'capa-editorial')).slice(0, 48) || 'capa';
       const basePath = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Date.now()}-${baseName}`;
-      const { path, error: upErr } = await storeImage(client, bytes, basePath, realMime, { cover: true });
+      const { path, error: upErr } = await storeImage(client, file.bytes, basePath, file.mime, { cover: true, requireWebp: Boolean(official || body.discover_cover) });
 
       if (upErr) {
         return new Response(JSON.stringify({ ok: false, error: upErr }), {
@@ -152,21 +163,23 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       }
 
       const { data: pub } = client.storage.from('pautas-images').getPublicUrl(path);
-      return new Response(JSON.stringify({ ok: true, url: pub.publicUrl }), {
+      return new Response(JSON.stringify({ ok: true, url: pub.publicUrl, credit: official?.credit, alt: official?.alt }), {
         status: 200,
         headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
       });
     }
 
-    // Mode 1: Prefer Pexels API (high-craft free editorial landscape photography) if configured, else Wikimedia Commons
+    // O piloto consulta cada provedor separadamente. A busca manual mantém a ordem anterior.
     const titulo = String(body?.titulo || '').trim();
     const trilha = String(body?.trilha || 'ia').trim();
-    const queries = body?.query?.trim() ? buildSearchTerms(titulo, trilha, body.query) : stockQueries(titulo, trilha);
+    const queries = body.provider === 'wikimedia' || body.query?.trim()
+      ? buildSearchTerms(titulo, trilha, body.query)
+      : stockQueries(titulo, trilha);
 
     const { client } = getServiceSupabase(locals);
     let pexelsKey = '';
     let pixabayKey = '';
-    if (client) {
+    if (client && body.provider !== 'wikimedia') {
       const { data: cfg } = await client
         .from('admin_settings')
         .select('provider_keys')
@@ -177,7 +190,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       pixabayKey = vault.pixabay?.trim() || '';
     }
 
-    if (pixabayKey) {
+    if (pixabayKey && (!body.provider || body.provider === 'pixabay')) {
       const q = queries[0];
       const pbUrl = new URL('https://pixabay.com/api/');
       pbUrl.searchParams.set('key', pixabayKey);
@@ -228,7 +241,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
               height: h.imageHeight || 720,
               license: 'Pixabay Free',
               credit: `Foto: ${h.user || 'Pixabay'} / Pixabay`,
-              suggestedAlt: titulo ? `Imagem editorial da pauta: ${titulo}` : shortTags || q,
+              suggestedAlt: photoAlt(h.tags || '', h.user || 'Pixabay'),
             };
           });
         if (results.length > 0) {
@@ -240,7 +253,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       }
     }
 
-    if (pexelsKey) {
+    if (pexelsKey && (!body.provider || body.provider === 'pexels')) {
       const q = queries[0];
       const pxUrl = new URL('https://api.pexels.com/v1/search');
       pxUrl.searchParams.set('query', q);
@@ -269,12 +282,12 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
           .slice(0, 6)
           .map((p) => ({
             title: p.alt || titulo || q,
-            url: p.src.large2x || p.src.landscape || p.src.original || '',
+            url: p.src.large2x || p.src.original || p.src.landscape || '',
             width: p.width,
             height: p.height,
             license: 'Pexels Free',
             credit: `Foto: ${p.photographer} / Pexels`,
-            suggestedAlt: titulo ? `Imagem editorial da pauta: ${titulo}` : p.alt || q,
+            suggestedAlt: photoAlt(p.alt || '', p.photographer || 'Pexels'),
           }))
           .filter((r) => Boolean(r.url));
 
@@ -285,6 +298,10 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
           });
         }
       }
+    }
+
+    if (body.provider && body.provider !== 'wikimedia') {
+      return Response.json({ ok: true, results: [] }, { headers: NOINDEX_HEADERS });
     }
 
     const searchWikimedia = async (q: string) => {
@@ -338,9 +355,10 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
           const license = stripTags(info.extmetadata?.LicenseShortName?.value || '');
           if (!isCommercialFreeLicense(license)) return null;
 
-          const artist = stripTags(info.extmetadata?.Artist?.value || 'Wikimedia Commons').slice(0, 60);
+          const artist = stripTags(info.extmetadata?.Artist?.value).replace(/[–—]/g, '-');
+          if (!artist) return null;
           const cleanFileTitle = (p.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, '');
-          const suggestedAlt = titulo ? `Imagem ilustrativa da pauta: ${titulo}` : cleanFileTitle;
+          const suggestedAlt = photoAlt(cleanFileTitle.replace(/_/g, ' '), artist);
 
           return {
             title: cleanFileTitle,
@@ -360,11 +378,11 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     let results: unknown[] = [];
     for (const q of queries) {
       usedQuery = q;
-      results = await searchWikimedia(q);
-      if (results.length >= 3) break;
+      results = await searchWikimedia(q).catch(() => []);
+      if (results.length) break;
     }
 
-    return new Response(JSON.stringify({ ok: true, query: usedQuery, results }), {
+    return new Response(JSON.stringify({ ok: true, query: usedQuery, source: 'wikimedia', results }), {
       status: 200,
       headers: { 'Content-Type': 'application/json', ...NOINDEX_HEADERS },
     });

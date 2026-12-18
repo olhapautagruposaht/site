@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
 import { getRuntimeEnv } from '../../../lib/env';
-import { AI_COVER_CREDIT } from '../../../lib/cover-direction';
+import { reportAngles, reportPerformance } from '../../../lib/angle-report';
+import { LEGACY_COVER_FILTER } from '../../../lib/legacy-covers';
 import { money, readersToday, revenueToday } from '../../../lib/revenue';
 import { indexingStatus } from '../../../lib/search-performance';
 
@@ -31,14 +32,15 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     client.from('pautas').select('titulo, slug').eq('status', 'published').gte('published_at', today.start).lt('published_at', today.end).lte('published_at', new Date().toISOString()),
     client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').gte('published_at', tomorrow.start).lt('published_at', tomorrow.end),
     client.from('autopilot_runs').select('status, message').eq('run_date', today.key),
-    client.from('search_performance').select('source, path, clicks, impressions').like('path', '/pauta/%').order('clicks', { ascending: false }).limit(200),
+    reportPerformance(client).catch(err => { console.warn('[resumo]', err.message); return []; }),
     client.from('newsletter_subscribers').select('id', { count: 'exact', head: true }).gte('created_at', today.start),
     client.from('push_subscriptions').select('endpoint', { count: 'exact', head: true }),
-    client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').neq('imagem_credito', AI_COVER_CREDIT),
+    client.from('pautas').select('id', { count: 'exact', head: true }).eq('status', 'published').or(LEGACY_COVER_FILTER),
   ]);
 
   // Leitores (Analytics) e receita (AdSense): opcionais; uma falha vira uma linha de aviso, não derruba o resumo.
-  const [readers, revenue, indexing] = await Promise.all([
+  const [angles, readers, revenue, indexing] = await Promise.all([
+    reportAngles(client, perf).catch(err => { console.warn('[resumo] Ângulos', err.message); return []; }),
     readersToday(locals).catch((e: Error) => e),
     revenueToday(locals).catch((e: Error) => e),
     indexingStatus(client, locals).catch((e: Error) => e),
@@ -67,7 +69,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   );
 
   const count = (status: string) => (runs.data ?? []).filter((r) => r.status === status).length;
-  const rows = perf.data ?? [];
+  const rows = perf;
   const sum = (source: string, field: 'clicks' | 'impressions') => rows.filter((r) => r.source === source).reduce((a, r) => a + r[field], 0);
   const bySlug = new Map<string, number>();
   for (const r of rows) bySlug.set(r.path, (bySlug.get(r.path) ?? 0) + r.clicks);
@@ -87,6 +89,7 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     `Google (28 dias): Discover ${sum('google_discover', 'clicks')} cliques / ${sum('google_discover', 'impressions')} impressões · Busca ${sum('google_web', 'clicks')} / ${sum('google_web', 'impressions')} · News ${sum('google_news', 'clicks')}`,
     ...(top.length ? ['Mais clicadas:', ...top.map(([path, c]) => `• ${c} cliques · olhapauta.com.br${path}`)] : []),
     '',
+    ...(angles.length ? ['Ângulos (28 dias)', ...angles, ''] : []),
     `Novos assinantes hoje: ${subs.count ?? 0}`,
     `Inscritos no alerta do navegador: ${pushSubs.count ?? "indisponível"}`,
     ...((oldCovers.count ?? 0) > 0 ? [`Capas antigas na fila de troca: ${oldCovers.count}`] : []),
@@ -94,19 +97,25 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   // Bloco pronto para colar no canal do WhatsApp (que não tem API oficial para envio automático).
   const forWhatsApp = (published.data ?? []).slice(0, 4);
   if (forWhatsApp.length) {
-    lines.push('', '— — —', '📲 Para o canal do WhatsApp (copie daqui para baixo):', '', '*Hoje no OlhaPauta*', '');
+    lines.push('', '• • •', '📲 Para o canal do WhatsApp (copie daqui para baixo):', '', '*Hoje no OlhaPauta*', '');
     for (const p of forWhatsApp) lines.push(`🔴 ${p.titulo}`, `https://olhapauta.com.br/pauta/${p.slug}`, '');
   }
-  const text = lines.join('\n');
+  const text = lines.join('\n').replace(/[–—]/g, '-');
 
   const token = getRuntimeEnv(locals, 'TELEGRAM_BOT_TOKEN');
   const chatId = getRuntimeEnv(locals, 'TELEGRAM_CHAT_ID');
   if (new URL(request.url).searchParams.has('dry')) return respond({ ok: true, enviado: false, motivo: 'teste (dry)', text });
   if (!token || !chatId) return respond({ ok: true, enviado: false, motivo: 'Telegram não configurado', text });
-  const sent = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
-  });
-  return respond({ ok: sent.ok, enviado: sent.ok, text });
+  // O Telegram aceita até 4096 caracteres por mensagem. Se necessário, separa o bloco para WhatsApp.
+  const divider = text.indexOf('• • •');
+  const parts = text.length > 4096 && divider > 0 ? [text.slice(0, divider), text.slice(divider)] : [text];
+  for (const part of parts) {
+    const sent = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: part, disable_web_page_preview: true }),
+    });
+    if (!sent.ok) return respond({ ok: false, enviado: false, text });
+  }
+  return respond({ ok: true, enviado: true, text });
 };

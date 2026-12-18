@@ -220,23 +220,39 @@ export async function advanceRun(
   const draft = { ...state.draft, autor_nome: REDACAO_NOME, autor_cargo: REDACAO_CARGO };
   const blockers = [...(state.blockers ?? [])];
   if (!draft.imagem_url) {
-    const img = await call('/api/admin/generate-image', {
-      titulo: draft.titulo, trilha: idea.trilha, prompt: draft.imagem_alt, resumo: draft.subtitulo, discover_cover: true,
+    const search = (body: object) => call('/api/admin/search-images', {
+      titulo: draft.titulo, trilha: idea.trilha, discover_cover: true, ...body,
     });
-    if (img.ok) {
-      draft.imagem_url = img.data.url;
-      draft.imagem_credito = AI_COVER_CREDIT;
-      if (typeof img.data.alt === 'string' && img.data.alt) draft.imagem_alt = img.data.alt; // descreve a cena real da capa
-      if (!img.data.discoverReady) blockers.push(`Capa fora do padrão 16:9 com 1200 px (${img.data.width}×${img.data.height}).`);
-    } else {
-      // Plano B: foto de banco de imagens (Pixabay/Pexels) quando a geração falha, por exemplo quando acaba
-      // a cota diária da IA da Cloudflare. Assim o piloto não para por falta de capa.
-      const stock = await call('/api/admin/search-images', { titulo: draft.titulo, trilha: idea.trilha });
-      const pick = stock.ok ? (stock.data?.results ?? [])[0] : null;
-      const imported = pick?.url ? await call('/api/admin/search-images', { importUrl: pick.url, titulo: draft.titulo }) : null;
-      if (imported?.ok && imported.data?.url) {
-        draft.imagem_url = imported.data.url;
-        draft.imagem_credito = typeof pick.credit === 'string' ? pick.credit : 'Banco de imagens';
+    const useCover = (source: string, url: string, credit: string, alt: string) => {
+      draft.imagem_url = url;
+      draft.imagem_credito = credit.replace(/[–—]/g, '-');
+      draft.imagem_alt = alt.replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
+      console.info('[piloto] Capa selecionada', source, draft.slug);
+    };
+    if (draft.source_urls?.length) {
+      const official = await search({ source_urls: draft.source_urls });
+      if (official.ok && official.data?.url) {
+        useCover('fonte oficial', official.data.url, official.data.credit, official.data.alt);
+      }
+    }
+    for (const provider of ['wikimedia', 'pexels', 'pixabay']) {
+      if (draft.imagem_url) break;
+      const stock = await search({ provider });
+      if (!stock.ok) continue;
+      for (const pick of (stock.data?.results ?? []).slice(0, 3)) {
+        const imported = await search({ importUrl: pick.url });
+        if (!imported.ok || !imported.data?.url) continue;
+        useCover(provider, imported.data.url, pick.credit, pick.suggestedAlt);
+        break;
+      }
+    }
+    if (!draft.imagem_url) {
+      const img = await call('/api/admin/generate-image', {
+        titulo: draft.titulo, trilha: idea.trilha, prompt: draft.imagem_alt, resumo: draft.subtitulo, discover_cover: true,
+      });
+      if (img.ok && img.data?.url) {
+        useCover('IA', img.data.url, AI_COVER_CREDIT, img.data.alt || draft.imagem_alt || draft.titulo);
+        if (!img.data.discoverReady) blockers.push(`Capa fora do padrão 16:9 com 1200 px (${img.data.width}×${img.data.height}).`);
       } else {
         blockers.push(`Capa não gerada: ${img.data?.error ?? `HTTP ${img.status}`}`);
       }

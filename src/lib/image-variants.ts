@@ -50,7 +50,7 @@ export async function storeImage(
   bytes: Uint8Array,
   basePath: string,
   originalMime: string,
-  opts: { cover?: boolean } = {}
+  opts: { cover?: boolean; requireWebp?: boolean } = {}
 ): Promise<{ path: string; webp: boolean; error?: string }> {
   const images = await getImagesBinding();
 
@@ -91,6 +91,7 @@ export async function storeImage(
     }
   }
 
+  if (opts.requireWebp) return { path: '', webp: false, error: 'Não foi possível converter a capa em WebP.' };
   const ext = originalMime.split('/')[1].replace('jpeg', 'jpg');
   const path = `${basePath}.${ext}`;
   const { error } = await client.storage

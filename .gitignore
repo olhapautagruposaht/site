@@ -26,3 +26,6 @@ prints/
 olhapauta-*.json
 !package.json
 client_secret*.json
+
+# Capturas da auditoria no celular
+scripts/mobile-audit/out/

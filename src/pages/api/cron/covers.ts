@@ -1,3 +1,4 @@
+import { LEGACY_COVER_FILTER } from '../../../lib/legacy-covers';
 import type { APIRoute } from 'astro';
 import { env as cfEnv } from 'cloudflare:workers';
 import { NOINDEX_HEADERS, getServiceSupabase, isAdminAuthenticated } from '../../../lib/admin-auth';
@@ -12,13 +13,6 @@ import { POST as refreshRoute } from '../admin/refresh-pauta';
  * Entram na fila: capas antigas geradas por IA ou editoriais e fotos de banco de imagens de pautas anteriores a 10/12/2026.
  * Fotos reais enviadas pela redação (outros créditos) nunca são trocadas.
  */
-const LEGACY_CREDITS = [
-  'Ilustração gerada por IA · OlhaPauta',
-  'Imagem gerada por IA | OlhaPauta',
-  'Ilustração Editorial OlhaPauta',
-  'Editorial OlhaPauta',
-];
-const STOCK_BEFORE = '2026-12-10T03:00:00Z';
 const PER_RUN = 3;
 // Custo zero: no máximo 20 tentativas de capa antiga por dia (~3 mil dos 10 mil neurônios grátis com o FLUX.2 klein 4B).
 // O resto da cota fica para as 12 capas novas do piloto, que importam mais para o Discover.
@@ -45,7 +39,7 @@ export const POST: APIRoute = async (context) => {
   const { data: rows, error: dbError } = await client.from('pautas')
     .select('id, slug, imagem_credito, published_at')
     .eq('status', 'published')
-    .or(`imagem_credito.in.(${LEGACY_CREDITS.map((c) => `"${c}"`).join(',')}),and(imagem_credito.ilike.*Pixabay*,published_at.lt.${STOCK_BEFORE}),and(imagem_credito.ilike.*Pexels*,published_at.lt.${STOCK_BEFORE})`)
+    .or(LEGACY_COVER_FILTER)
     .order('published_at', { ascending: false })
     .limit(Math.min(PER_RUN, DAILY_CAP - used));
   if (dbError) return respond({ ok: false, error: dbError.message }, 500);
